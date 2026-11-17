@@ -127,6 +127,9 @@ export function useGenerate3D(baseUrlOverride) {
                 endpoint = '/api/core/molecules/generate_conformer',
                 extraBody = null,
                 requestParams = null,
+                // `embedding_options` of the job (utils/embeddingOptions.buildEmbeddingOptionsPayload);
+                // undefined when every option is at its default.
+                embeddingOptions = undefined,
             } = options;
 
             const hasConstraints = ssConstraints !== null && Array.isArray(ssConstraints) && ssConstraints.length > 0;
@@ -170,6 +173,7 @@ export function useGenerate3D(baseUrlOverride) {
                         biln: body.biln,
                         ssConstraints: body.ss_constraints ?? null,
                         embedParams,
+                        embeddingOptions: body.embedding_options ?? embeddingOptions ?? undefined,
                         requestParams,
                         ownerId: Object.prototype.hasOwnProperty.call(body, 'owner_id') ? body.owner_id : (sessionId ?? undefined),
                         sessionId: sessionId ?? undefined,

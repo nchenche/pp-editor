@@ -16,6 +16,10 @@ import { useScaffoldTemplate } from '../../../src/hooks/useScaffoldTemplate';
 import { useScaffoldMappings } from '../../../src/hooks/useScaffoldMappings';
 import { useTemplateMappingReport, chainReport, blockingIssues } from '../../../src/hooks/useTemplateMappingReport';
 import TemplateNotesDialog from './TemplateNotesDialog';
+import EmbeddingOptionsDialog from './EmbeddingOptions/EmbeddingOptionsDialog';
+import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
+import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
+import { buildEmbeddingOptionsPayload, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import { usePersistDesign, useInitialDesignState } from '../../../src/hooks/usePersistDesign';
 import { useSplitLayout } from '../../../src/hooks/useSplitLayout';
@@ -57,6 +61,8 @@ import UndoIcon from '@mui/icons-material/Undo';
 import RedoIcon from '@mui/icons-material/Redo';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import SyncIcon from '@mui/icons-material/Sync';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import Badge from '@mui/material/Badge';
 import Tooltip from '@mui/material/Tooltip';
 import Divider from '@mui/material/Divider';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -124,6 +130,15 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     } = useGenerate3D(API_BASE_URL);
 
     const sessionId = useSessionId();
+
+    // 3D generation options (schema from the API, saved values in localStorage).
+    const { schema: embeddingOptionsSchema, loading: embeddingOptionsSchemaLoading, error: embeddingOptionsSchemaError } = useEmbeddingOptionsSchema();
+    const [embeddingOptionsSettings, setEmbeddingOptionsSettings] = useEmbeddingOptionsSettings();
+    const [embeddingOptionsOpen, setEmbeddingOptionsOpen] = useState(false);
+    const embeddingOptionsCustom = useMemo(
+        () => hasCustomValues(embeddingOptionsSchema, embeddingOptionsSettings),
+        [embeddingOptionsSchema, embeddingOptionsSettings],
+    );
 
     const [active3DPanel, setActive3DPanel] = useState(() => {
         try {
@@ -1137,21 +1152,25 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
             if (useTemplate) {
                 generate3D(biln, null, {
-                    endpoint: '/api/core/molecules/generate_3d_from_template',
+                    endpoint: TEMPLATE_ENDPOINT,
                     extraBody: {
                         biln,
                         template_id: scaffoldMappingPayload.template_id,
                         scaffold_mappings: scaffoldMappingPayload.mappings,
                     },
                     requestParams,
+                    embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, TEMPLATE_ENDPOINT),
                 });
             } else {
                 const constraintsForGen = constraintMode === 'ss' ? constraintsBySeq : null;
-                generate3D(biln, constraintsForGen, { requestParams });
+                generate3D(biln, constraintsForGen, {
+                    requestParams,
+                    embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, CONFORMER_ENDPOINT),
+                });
             }
         },
         // FIX deps: structureOutput wasn’t used; constraintsBySeq + structurePDB are the relevant ones
-        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, normalizeBilnForGen, constraintMode],
+        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, normalizeBilnForGen, constraintMode, embeddingOptionsSchema, embeddingOptionsSettings],
     );
 
     const handleAutoSyncChange = useCallback(
@@ -1933,6 +1952,17 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                     items={conformerTemplateWarnings}
                 />
 
+                <EmbeddingOptionsDialog
+                    open={embeddingOptionsOpen}
+                    onClose={() => setEmbeddingOptionsOpen(false)}
+                    onSave={setEmbeddingOptionsSettings}
+                    schema={embeddingOptionsSchema}
+                    schemaLoading={embeddingOptionsSchemaLoading}
+                    schemaError={embeddingOptionsSchemaError}
+                    settings={embeddingOptionsSettings}
+                    templateEnabled={effectiveAnyScaffoldEnabled}
+                />
+
                 {/* Overlapping scaffold mappings warning */}
                 <Dialog
                     open={templateOverlapOpen}
@@ -2658,6 +2688,28 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                                 },
                                             }}
                                         />
+                                    </Tooltip>
+
+                                    <Tooltip
+                                        title={embeddingOptionsCustom ? '3D generation options (customised)' : '3D generation options'}
+                                        arrow
+                                        placement="top"
+                                    >
+                                        <IconButton
+                                            size="small"
+                                            aria-label="3D generation options"
+                                            onClick={() => setEmbeddingOptionsOpen(true)}
+                                            sx={{ p: 0.5 }}
+                                        >
+                                            <Badge
+                                                variant="dot"
+                                                color="primary"
+                                                invisible={!embeddingOptionsCustom}
+                                                data-testid="embedding-options-custom-badge"
+                                            >
+                                                <SettingsOutlinedIcon sx={{ fontSize: 18 }} />
+                                            </Badge>
+                                        </IconButton>
                                     </Tooltip>
 
                                     {/* Template threading notes of the displayed conformer */}

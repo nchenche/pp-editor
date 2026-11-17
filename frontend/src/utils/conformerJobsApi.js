@@ -91,6 +91,7 @@ export async function startConformerJob({
   biln,
   ssConstraints,
   embedParams,
+  embeddingOptions,
   ownerId,
   sessionId,
   dbName = DB_NAME,
@@ -105,6 +106,8 @@ export async function startConformerJob({
     biln,
     ss_constraints: ssConstraints ?? null,
     embed_params: embedParams ?? undefined,
+    // Omitted when undefined (all defaults), so older servers keep working.
+    embedding_options: embeddingOptions ?? undefined,
     ...(ownerId ? { owner_id: ownerId } : {}),
     ...(effectiveSessionId ? { session_id: effectiveSessionId } : {}),
   };

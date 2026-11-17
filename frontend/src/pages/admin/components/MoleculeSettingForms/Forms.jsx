@@ -13,10 +13,10 @@ import {
     Tab,
     Tabs,
     TextField,
-    Tooltip,
     Typography,
 } from '@mui/material';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+
+import FieldLabel from '../../../../components/common/FieldLabel';
 
 import Grid from '@mui/material/Grid2';
 
@@ -35,32 +35,6 @@ const PLACEHOLDER_SX = {
         opacity: 0.55,
     },
 };
-
-/* ── FieldLabel: distinct label row above the input with optional ⓘ tooltip */
-const FieldLabel = ({ text, help, error }) => (
-    <Typography
-        variant="caption"
-        component="label"
-        sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 0.4,
-            mb: 0.25,
-            fontWeight: 500,
-            fontSize: '0.8rem',
-            color: error ? 'error.main' : 'text.secondary',
-        }}
-    >
-        {text}
-        {help && (
-            <Tooltip title={help} placement="top" arrow>
-                <HelpOutlineIcon
-                    sx={{ fontSize: 13, color: 'text.disabled', cursor: 'help' }}
-                />
-            </Tooltip>
-        )}
-    </Typography>
-);
 
 const NATURAL_ANALOG_OPTIONS = [
     'A', 'C', 'D', 'E', 'F',

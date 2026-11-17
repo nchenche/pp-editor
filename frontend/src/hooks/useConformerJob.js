@@ -515,7 +515,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
   );
 
   const start = useCallback(
-    async ({ biln, ssConstraints, embedParams, requestParams, ownerId: ownerIdOverride, sessionId: sessionIdOverride, endpoint, extraBody } = {}) => {
+    async ({ biln, ssConstraints, embedParams, embeddingOptions, requestParams, ownerId: ownerIdOverride, sessionId: sessionIdOverride, endpoint, extraBody } = {}) => {
       if (!biln || !String(biln).trim()) {
         setJobIdAndPersist(null);
         return null;
@@ -553,6 +553,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
         biln,
         ssConstraints: ssConstraints ?? null,
         embedParams: embedParams ?? undefined,
+        embeddingOptions: embeddingOptions ?? undefined,
         requestParams: requestParams ?? undefined,
         ownerId: ownerIdOverride ?? startSessionId ?? undefined,
         sessionId: startSessionId ?? undefined,
@@ -573,6 +574,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
               biln: payload.biln,
               ss_constraints: payload.ssConstraints ?? null,
               embed_params: payload.embedParams ?? undefined,
+              embedding_options: payload.embeddingOptions ?? undefined,
               owner_id: payload.ownerId ?? undefined,
               session_id: payload.sessionId ?? undefined,
             };
@@ -580,6 +582,9 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
 
           const body = payload.extraBody && typeof payload.extraBody === 'object' ? { ...payload.extraBody } : {};
           if (!('biln' in body) || !body.biln) body.biln = payload.biln;
+          if (!Object.prototype.hasOwnProperty.call(body, 'embedding_options') && payload.embeddingOptions !== undefined) {
+            body.embedding_options = payload.embeddingOptions;
+          }
           return body;
         })();
 
@@ -589,6 +594,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
               biln: payload.biln,
               ssConstraints: payload.ssConstraints,
               embedParams: payload.embedParams,
+              embeddingOptions: payload.embeddingOptions,
               requestParams: payload.requestParams,
               ownerId: payload.ownerId,
               sessionId: payload.sessionId,
@@ -619,6 +625,9 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
 
           if (!Object.prototype.hasOwnProperty.call(body, 'embed_params') && payload.embedParams !== undefined) {
             body.embed_params = payload.embedParams;
+          }
+          if (!Object.prototype.hasOwnProperty.call(body, 'embedding_options') && payload.embeddingOptions !== undefined) {
+            body.embedding_options = payload.embeddingOptions;
           }
 
           return startAsyncJob({

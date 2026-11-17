@@ -1,0 +1,951 @@
+{
+ "schema_version": 1,
+ "json_schema": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pepedit/conformer-options/v1",
+  "type": "object",
+  "properties": {
+   "schema_version": {
+    "const": 1
+   },
+   "preset": {
+    "enum": [
+     "fast",
+     "default",
+     "thorough",
+     "custom"
+    ],
+    "default": "default"
+   },
+   "embedding": {
+    "type": "object",
+    "properties": {
+     "method": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "ETKDGv3",
+       "srETKDGv3",
+       "ETKDGv2",
+       "KDG",
+       null
+      ],
+      "default": null,
+      "description": "Distance-geometry variant.",
+      "x-advanced": false,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "random_seed": {
+      "type": "integer",
+      "minimum": -1,
+      "maximum": 2147483647,
+      "default": -1,
+      "description": "-1: random seeds (logged); >= 0: deterministic seeds base + k.",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "max_iterations": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000,
+      "default": null,
+      "description": "Embedding attempts per call; 0 = RDKit default (10 x atoms).",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "timeout_s": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 600,
+      "default": null,
+      "description": "Time limit of one RDKit call; 0 = none; null = automatic (clamp(0.2 s x atoms, 30, 300) x timeout_scale).",
+      "x-advanced": false,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ],
+      "x-unit": "s",
+      "x-requires-rdkit": "2024.09"
+     },
+     "timeout_scale": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 10.0,
+      "default": 1.0,
+      "description": "Multiplies the automatic timeout (when timeout_s is null).",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "use_random_coords": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": null,
+      "description": "Start from random coordinates instead of eigenvector embedding.",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "force_trans_amides": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "auto",
+       "true",
+       "false",
+       null
+      ],
+      "default": null,
+      "description": "auto: false if the template has a cis peptide bond.",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "enforce_chirality": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "use_exp_torsion_angle_prefs": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "use_basic_knowledge": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "use_small_ring_torsions": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "use_macrocycle_torsions": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "ignore_smoothing_failures": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "num_threads": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 256,
+      "default": null,
+      "description": "0 = all cores. Only used when several conformers are requested.",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "prune_rms_thresh": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": -1,
+      "maximum": 10,
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ],
+      "x-unit": "Å"
+     },
+     "box_size_mult": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0.5,
+      "maximum": 10,
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "num_conformers": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 50,
+      "default": null,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained"
+      ]
+     },
+     "attempt_schedule": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "maximum": 1
+        },
+        {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 1000
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "default": null,
+      "description": "[[anchor ratio, attempts], ...]: anchors kept per attempt and number of attempts.",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained"
+      ]
+     },
+     "time_budget_s": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 1740.0,
+      "default": null,
+      "description": "Stop scheduling new attempts after this time.",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ],
+      "x-unit": "s"
+     }
+    },
+    "additionalProperties": false
+   },
+   "template": {
+    "type": "object",
+    "properties": {
+     "template_mode": {
+      "type": "string",
+      "enum": [
+       "local_rebuild",
+       "global_restrained"
+      ],
+      "default": "local_rebuild",
+      "x-advanced": false,
+      "x-modes": [
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "flank_size": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6,
+      "default": 2,
+      "x-advanced": false,
+      "x-modes": [
+       "local_rebuild"
+      ],
+      "x-unit": "residues"
+     },
+     "anchor_atom_set": {
+      "type": "string",
+      "enum": [
+       "backbone",
+       "backbone_cb",
+       "flank_heavy"
+      ],
+      "default": "backbone",
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "restraint_mode": {
+      "type": "string",
+      "enum": [
+       "coordmap",
+       "bounds_tolerance"
+      ],
+      "default": "coordmap",
+      "x-advanced": true,
+      "x-modes": [
+       "global_restrained"
+      ]
+     },
+     "template_bounds": {
+      "type": "boolean",
+      "default": true,
+      "description": "Widen distance bounds to contain the template distances.",
+      "x-advanced": true,
+      "x-modes": [
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "bounds_tolerance": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 2.0,
+      "default": 0.3,
+      "x-advanced": true,
+      "x-modes": [
+       "global_restrained"
+      ],
+      "x-unit": "Å"
+     },
+     "fallback_to_local_rebuild": {
+      "type": "boolean",
+      "default": true,
+      "x-advanced": true,
+      "x-modes": [
+       "global_restrained"
+      ]
+     },
+     "reject_stereo_mismatch": {
+      "type": "boolean",
+      "default": true,
+      "description": "Reject an embedded structure whose stereocentres differ from the input and try the next attempt.",
+      "x-advanced": true,
+      "x-modes": [
+       "global_restrained"
+      ]
+     },
+     "on_fragment_failure": {
+      "type": "string",
+      "enum": [
+       "fail",
+       "fallback_global",
+       "warn"
+      ],
+      "default": "fail",
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "n_fragment_conformers": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 10,
+      "x-advanced": false,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "fragment_attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 3,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "graft_scope": {
+      "type": "string",
+      "enum": [
+       "targets",
+       "window"
+      ],
+      "default": "targets",
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "max_rebuild_fraction": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.6,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "clash_factor": {
+      "type": "number",
+      "minimum": 0.3,
+      "maximum": 1.0,
+      "default": 0.7,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "severe_clash_factor": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 1.0,
+      "default": 0.5,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "omega_tolerance_deg": {
+      "type": "number",
+      "minimum": 5.0,
+      "maximum": 90.0,
+      "default": 30.0,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ],
+      "x-unit": "°"
+     }
+    },
+    "additionalProperties": false
+   },
+   "minimization": {
+    "type": "object",
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "default": true,
+      "x-advanced": false,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "force_field": {
+      "type": "string",
+      "enum": [
+       "MMFF94",
+       "MMFF94s",
+       "UFF"
+      ],
+      "default": "MMFF94",
+      "x-advanced": false,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "restraint_tolerance": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 0.3,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ],
+      "x-unit": "Å"
+     },
+     "restraint_force_constant": {
+      "type": "number",
+      "minimum": 1.0,
+      "maximum": 10000.0,
+      "default": 1000.0,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ],
+      "x-unit": "kcal/mol/Å²"
+     },
+     "max_iterations": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000,
+      "default": 2000,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     },
+     "context_minimize_steps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 200,
+      "x-advanced": true,
+      "x-modes": [
+       "local_rebuild"
+      ]
+     }
+    },
+    "additionalProperties": false
+   },
+   "logging": {
+    "type": "object",
+    "properties": {
+     "track_failures": {
+      "type": "boolean",
+      "default": true,
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "debug_per_attempt": {
+      "type": "boolean",
+      "default": false,
+      "description": "One RDKit call per attempt to report each failure cause (slow).",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     },
+     "debug_max_calls": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000,
+      "default": 20,
+      "description": "Each call is a full attempt (15-40 s for 20-30-mers): keep this small.",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template",
+       "global_restrained",
+       "local_rebuild"
+      ]
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "additionalProperties": false
+ },
+ "defaults": {
+  "no_template": {
+   "schema_version": 1,
+   "preset": "default",
+   "embedding": {
+    "method": "ETKDGv3",
+    "random_seed": -1,
+    "max_iterations": 0,
+    "timeout_s": null,
+    "timeout_scale": 1.0,
+    "use_random_coords": true,
+    "force_trans_amides": "true",
+    "enforce_chirality": false,
+    "use_exp_torsion_angle_prefs": true,
+    "use_basic_knowledge": true,
+    "use_small_ring_torsions": false,
+    "use_macrocycle_torsions": true,
+    "ignore_smoothing_failures": false,
+    "num_threads": 1,
+    "prune_rms_thresh": -1.0,
+    "box_size_mult": 2.0,
+    "num_conformers": 1,
+    "attempt_schedule": [
+     [
+      1.0,
+      10
+     ],
+     [
+      0.9,
+      10
+     ],
+     [
+      0.8,
+      20
+     ],
+     [
+      0.5,
+      50
+     ]
+    ],
+    "time_budget_s": null
+   },
+   "template": {
+    "template_mode": "local_rebuild",
+    "flank_size": 2,
+    "anchor_atom_set": "backbone",
+    "restraint_mode": "coordmap",
+    "template_bounds": true,
+    "bounds_tolerance": 0.3,
+    "fallback_to_local_rebuild": true,
+    "reject_stereo_mismatch": true,
+    "on_fragment_failure": "fail",
+    "n_fragment_conformers": 10,
+    "fragment_attempts": 3,
+    "graft_scope": "targets",
+    "max_rebuild_fraction": 0.6,
+    "clash_factor": 0.7,
+    "severe_clash_factor": 0.5,
+    "omega_tolerance_deg": 30.0
+   },
+   "minimization": {
+    "enabled": true,
+    "force_field": "MMFF94",
+    "restraint_tolerance": 0.3,
+    "restraint_force_constant": 1000.0,
+    "max_iterations": 2000,
+    "context_minimize_steps": 200
+   },
+   "logging": {
+    "track_failures": true,
+    "debug_per_attempt": false,
+    "debug_max_calls": 20
+   }
+  },
+  "global_restrained": {
+   "schema_version": 1,
+   "preset": "default",
+   "embedding": {
+    "method": "ETKDGv3",
+    "random_seed": -1,
+    "max_iterations": 200,
+    "timeout_s": null,
+    "timeout_scale": 1.0,
+    "use_random_coords": true,
+    "force_trans_amides": "auto",
+    "enforce_chirality": false,
+    "use_exp_torsion_angle_prefs": true,
+    "use_basic_knowledge": true,
+    "use_small_ring_torsions": false,
+    "use_macrocycle_torsions": true,
+    "ignore_smoothing_failures": false,
+    "num_threads": 1,
+    "prune_rms_thresh": -1.0,
+    "box_size_mult": 2.0,
+    "num_conformers": 1,
+    "attempt_schedule": [
+     [
+      1.0,
+      3
+     ],
+     [
+      0.8,
+      3
+     ],
+     [
+      0.5,
+      4
+     ]
+    ],
+    "time_budget_s": 1500.0
+   },
+   "template": {
+    "template_mode": "local_rebuild",
+    "flank_size": 2,
+    "anchor_atom_set": "backbone",
+    "restraint_mode": "coordmap",
+    "template_bounds": true,
+    "bounds_tolerance": 0.3,
+    "fallback_to_local_rebuild": true,
+    "reject_stereo_mismatch": true,
+    "on_fragment_failure": "fail",
+    "n_fragment_conformers": 10,
+    "fragment_attempts": 3,
+    "graft_scope": "targets",
+    "max_rebuild_fraction": 0.6,
+    "clash_factor": 0.7,
+    "severe_clash_factor": 0.5,
+    "omega_tolerance_deg": 30.0
+   },
+   "minimization": {
+    "enabled": true,
+    "force_field": "MMFF94",
+    "restraint_tolerance": 0.3,
+    "restraint_force_constant": 1000.0,
+    "max_iterations": 2000,
+    "context_minimize_steps": 200
+   },
+   "logging": {
+    "track_failures": true,
+    "debug_per_attempt": false,
+    "debug_max_calls": 20
+   }
+  },
+  "local_rebuild": {
+   "schema_version": 1,
+   "preset": "default",
+   "embedding": {
+    "method": "ETKDGv3",
+    "random_seed": -1,
+    "max_iterations": 0,
+    "timeout_s": 10.0,
+    "timeout_scale": 1.0,
+    "use_random_coords": true,
+    "force_trans_amides": "auto",
+    "enforce_chirality": true,
+    "use_exp_torsion_angle_prefs": true,
+    "use_basic_knowledge": true,
+    "use_small_ring_torsions": false,
+    "use_macrocycle_torsions": true,
+    "ignore_smoothing_failures": false,
+    "num_threads": 16,
+    "prune_rms_thresh": 0.5,
+    "box_size_mult": 2.0,
+    "num_conformers": 1,
+    "attempt_schedule": null,
+    "time_budget_s": 1500.0
+   },
+   "template": {
+    "template_mode": "local_rebuild",
+    "flank_size": 2,
+    "anchor_atom_set": "backbone",
+    "restraint_mode": "coordmap",
+    "template_bounds": true,
+    "bounds_tolerance": 0.3,
+    "fallback_to_local_rebuild": true,
+    "reject_stereo_mismatch": true,
+    "on_fragment_failure": "fail",
+    "n_fragment_conformers": 10,
+    "fragment_attempts": 3,
+    "graft_scope": "targets",
+    "max_rebuild_fraction": 0.6,
+    "clash_factor": 0.7,
+    "severe_clash_factor": 0.5,
+    "omega_tolerance_deg": 30.0
+   },
+   "minimization": {
+    "enabled": true,
+    "force_field": "MMFF94",
+    "restraint_tolerance": 0.3,
+    "restraint_force_constant": 1000.0,
+    "max_iterations": 2000,
+    "context_minimize_steps": 200
+   },
+   "logging": {
+    "track_failures": true,
+    "debug_per_attempt": false,
+    "debug_max_calls": 20
+   }
+  }
+ },
+ "presets": {
+  "fast": {
+   "template": {
+    "flank_size": 1,
+    "n_fragment_conformers": 4,
+    "fragment_attempts": 2
+   },
+   "minimization": {
+    "max_iterations": 500
+   },
+   "embedding_by_mode": {
+    "global_restrained": {
+     "max_iterations": 50,
+     "timeout_scale": 0.5
+    }
+   }
+  },
+  "default": {},
+  "thorough": {
+   "template": {
+    "flank_size": 3,
+    "n_fragment_conformers": 30,
+    "fragment_attempts": 5
+   },
+   "minimization": {
+    "max_iterations": 5000
+   },
+   "embedding_by_mode": {
+    "global_restrained": {
+     "max_iterations": 1000,
+     "timeout_scale": 2.0
+    }
+   }
+  },
+  "custom": {}
+ },
+ "endpoint_modes": {
+  "generate_conformer": "no_template",
+  "generate_3d_from_template": "global_restrained"
+ },
+ "failure_causes": [
+  {
+   "code": "INITIAL_COORDS",
+   "label": "Initial coordinates",
+   "explanation": "Could not generate starting coordinates that fit the distance limits.",
+   "hint": "Restraints inconsistent with the molecule (impossible template distances, wrong mapping, cis/trans conflict), or a template far from the origin."
+  },
+  {
+   "code": "FIRST_MINIMIZATION",
+   "label": "First minimization",
+   "explanation": "The first fit to the distance limits did not converge.",
+   "hint": "Conflicting restraints; check the pre-flight conflicts of the template mapping."
+  },
+  {
+   "code": "CHECK_TETRAHEDRAL_CENTERS",
+   "label": "Tetrahedral centres",
+   "explanation": "An sp3 centre came out flattened or inverted.",
+   "hint": "Strained rings or restraints squeezing a centre."
+  },
+  {
+   "code": "CHECK_CHIRAL_CENTERS",
+   "label": "Chiral centres",
+   "explanation": "A stereocentre came out with the wrong handedness.",
+   "hint": "Stereo mismatch between template and design (D/L), wrong atom mapping; also more frequent for large molecules."
+  },
+  {
+   "code": "MINIMIZE_FOURTH_DIMENSION",
+   "label": "4th-dimension minimization",
+   "explanation": "Removing the 4th dimension failed.",
+   "hint": "Restraints only satisfiable in 4D (geometric inconsistency), or a very large molecule."
+  },
+  {
+   "code": "ETK_MINIMIZATION",
+   "label": "Torsion refinement",
+   "explanation": "Torsion-preference refinement failed.",
+   "hint": "Torsion preferences fight the restraints; macrocycle strain."
+  },
+  {
+   "code": "FINAL_CHIRAL_BOUNDS",
+   "label": "Final chiral volumes",
+   "explanation": "Final chiral volumes out of bounds.",
+   "hint": "Stereo inconsistency or strain."
+  },
+  {
+   "code": "FINAL_CENTER_IN_VOLUME",
+   "label": "Final centre check",
+   "explanation": "A centre is not inside the volume of its neighbours.",
+   "hint": "Distorted centres; strain."
+  },
+  {
+   "code": "LINEAR_DOUBLE_BOND",
+   "label": "Linear double bond",
+   "explanation": "A double bond end became linear.",
+   "hint": "Strain around a double bond."
+  },
+  {
+   "code": "BAD_DOUBLE_BOND_STEREO",
+   "label": "Double-bond stereo",
+   "explanation": "E/Z came out wrong.",
+   "hint": "Double-bond stereo conflicts with the restraints."
+  },
+  {
+   "code": "CHECK_CHIRAL_CENTERS2",
+   "label": "Chiral centres (2nd check)",
+   "explanation": "Second chirality check failed.",
+   "hint": "As for chiral centres."
+  },
+  {
+   "code": "EXCEEDED_TIMEOUT",
+   "label": "Timeout",
+   "explanation": "The time limit of one RDKit call was reached.",
+   "hint": "Molecule too large or restraints too hard; raise the timeout or use local rebuild."
+  },
+  {
+   "code": "BOUNDS_INCONSISTENT",
+   "label": "Restraints rejected",
+   "explanation": "RDKit rejected the distance limits before sampling (triangle smoothing failed).",
+   "hint": "Template distances impossible for this molecule; check the pre-flight conflicts."
+  },
+  {
+   "code": "WALL_TIMEOUT",
+   "label": "Timeout (measured)",
+   "explanation": "The call lasted at least its time limit (this RDKit version does not report timeouts).",
+   "hint": "As for timeout."
+  }
+ ],
+ "rdkit": {
+  "version": "2025.09.1",
+  "has_timeout": true,
+  "has_exceeded_timeout_cause": true
+ }
+}
