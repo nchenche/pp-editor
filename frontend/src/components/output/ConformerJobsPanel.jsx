@@ -35,6 +35,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 
 import { API_BASE_URL, DB_NAME } from '../../config';
 import { useSessionId } from '../../hooks/useSessionId';
@@ -47,6 +48,7 @@ import { getConformerJobBiln } from '../../utils/conformerJobBiln';
 import { getConformerJob, patchConformerJob, deleteConformerJob, bulkDeleteConformerJobs } from '../../utils/conformerJobsApi';
 import { InlineJobNameEditor } from './InlineJobNameEditor';
 import { JobDetailsDialog } from './JobDetailsDialog';
+import EmbeddingLogDialog from './EmbeddingLog/EmbeddingLogDialog';
 
 export const CONFORMER_JOB_RESUME_EVENT = 'pp-conformer-job-resume';
 
@@ -260,6 +262,17 @@ export function ConformerJobsPanel({ dbName = DB_NAME }) {
     const [detailsDialogJob, setDetailsDialogJob] = useState(null);
     const [detailsDialogSaving, setDetailsDialogSaving] = useState(false);
     const [detailsDialogError, setDetailsDialogError] = useState(null);
+
+    // Embedding log dialog: { jobId, name } of the row it was opened from
+    const [logDialogJob, setLogDialogJob] = useState(null);
+
+    // Live while the list (refreshed on terminal events) still shows the job as queued/running.
+    const logDialogLive = useMemo(() => {
+        if (!logDialogJob) return false;
+        const row = (items || []).find((j) => String(j?.job_id || j?.id || '') === logDialogJob.jobId);
+        const st = formatState(row?.state);
+        return st === 'running' || st === 'queued';
+    }, [items, logDialogJob]);
 
     // Inline saving state (jobId -> true while saving)
     const [savingJobs, setSavingJobs] = useState({});
@@ -650,7 +663,7 @@ export function ConformerJobsPanel({ dbName = DB_NAME }) {
                                 <TableCell
                                     align="right"
                                     sx={{
-                                        width: 100,
+                                        width: 128,
                                         px: 1,
                                         py: 0.5,
                                         position: 'sticky',
@@ -804,6 +817,19 @@ export function ConformerJobsPanel({ dbName = DB_NAME }) {
                                                 >
                                                     Resume
                                                 </Button>
+                                                <Tooltip title="Embedding log">
+                                                    <span>
+                                                        <IconButton
+                                                            size="small"
+                                                            aria-label="Embedding log"
+                                                            onClick={() => setLogDialogJob({ jobId: String(jobId), name: jobName || null })}
+                                                            disabled={!jobId}
+                                                            sx={{ color: 'text.secondary' }}
+                                                        >
+                                                            <ReceiptLongIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </span>
+                                                </Tooltip>
                                                 <IconButton
                                                     size="small"
                                                     onClick={(e) => handleOpenRowMenu(e, job)}
@@ -882,6 +908,17 @@ export function ConformerJobsPanel({ dbName = DB_NAME }) {
                 onSave={handleDialogSave}
                 saving={detailsDialogSaving}
                 error={detailsDialogError}
+            />
+
+            <EmbeddingLogDialog
+                open={!!logDialogJob}
+                onClose={() => setLogDialogJob(null)}
+                jobId={logDialogJob?.jobId}
+                jobName={logDialogJob?.name}
+                live={logDialogLive}
+                dbName={dbName}
+                sessionId={sessionId || undefined}
+                baseUrlOverride={API_BASE_URL}
             />
 
             {/* Bulk delete confirmation dialog */}

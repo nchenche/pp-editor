@@ -24,6 +24,8 @@ import { setConformerJobInputsInStorage } from '../utils/conformerJobInputsStora
 import { getSessionId } from '../utils/sessionApi';
 
 import { formatConformerJobProgressMessage } from '../utils/conformerJobProgress';
+import { EMBED_LOG_POLL_INTERVAL_MS, readLiveEmbedding, summarizeEmbedCalls } from '../utils/embedLog';
+import { useEmbedLog } from './useEmbedLog';
 
 import { trackConformerGeneration } from '../utils/analyticsApi';
 
@@ -892,6 +894,31 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
   const mappingRaw = lastEmbeddingProgress?.raw ?? null;
   const isActive = !!jobId && (state === 'queued' || state === 'running');
 
+  // Live embedding details (pipeline mode, fragment, attempt, last call's failure counts).
+  const [liveEmbedding, setLiveEmbedding] = useState(null);
+  useEffect(() => {
+    setLiveEmbedding(null);
+  }, [jobId]);
+  useEffect(() => {
+    setLiveEmbedding((prev) => readLiveEmbedding(progress?.raw, prev));
+  }, [progress]);
+
+  // Embedding log: polled with since_seq while the job runs, fetched once more when it ends.
+  const [embedLogJobId, setEmbedLogJobId] = useState(null);
+  useEffect(() => {
+    if (jobId && state === 'running' && embedLogJobId !== jobId) setEmbedLogJobId(jobId);
+  }, [embedLogJobId, jobId, state]);
+  const { log: embedLog } = useEmbedLog({
+    jobId,
+    enabled: !!jobId && embedLogJobId === jobId,
+    live: state === 'running',
+    dbName,
+    sessionId: effectiveSessionId,
+    baseUrlOverride,
+    initialDelayMs: EMBED_LOG_POLL_INTERVAL_MS,
+  });
+  const embedLogCounts = useMemo(() => (embedLog ? summarizeEmbedCalls(embedLog.entries) : null), [embedLog]);
+
   useEffect(() => {
     if (!jobId) return;
     if (!progressMessage) return;
@@ -916,6 +943,9 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
     mappingMessage,
     mappingRaw,
     progressLog,
+    liveEmbedding,
+    embedLog,
+    embedLogCounts,
     resultRef,
     error,
     errorType,
