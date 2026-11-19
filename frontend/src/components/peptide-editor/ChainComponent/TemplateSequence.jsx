@@ -1,14 +1,16 @@
 import React, { useMemo, useCallback } from 'react';
+import PropTypes from 'prop-types';
 import { Box, Typography, Tooltip, IconButton } from '@mui/material';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { CELL_WIDTH, CELL_HEIGHT, CELL_GAP } from './cellSizeTokens';
 import { useHoveredTemplateResidue } from '../../../state/hoveredTemplateResidueStore';
 import TemplateMappingSummary from './TemplateMappingSummary';
+import { ACTION_COLORS, ACTION_SHORT_LABELS, planIsLocalRebuild, planResiduesByIndex, residueActionText } from '../../../utils/rebuildPlan';
 
 const GRID_GAP = 0.5;
 
-const templateResidueStatus = ({ missing, modified, breakBefore, code, issues = [] }) => {
+const templateResidueStatus = ({ missing, modified, breakBefore, code, issues = [], planResidue = null }) => {
     const lines = [];
     if (missing) {
         lines.push('Unresolved in the template (no coordinates): the designed residue placed here is not constrained and is sampled freely.');
@@ -20,12 +22,16 @@ const templateResidueStatus = ({ missing, modified, breakBefore, code, issues = 
     }
     // Pre-flight mapping issues (rejected atoms, chirality mismatch, break between mapped residues).
     for (const issue of issues) lines.push(issue.message);
+    // Local rebuild plan: what the job does with the designed residue placed here.
+    if (planResidue) lines.push(residueActionText(planResidue));
     return lines.join(' ');
 };
 
-const TemplateResidue = ({ code, resid, icode, missing, modified, breakBefore, issues = [], kind, showControls, masked, onToggle, onContextMenu, isHovered }) => {
+const TemplateResidue = ({ code, resid, icode, missing, modified, breakBefore, issues = [], planResidue = null, kind, showControls, masked, onToggle, onContextMenu, isHovered }) => {
     const isOffsetOrMasked = kind === 'offset' || masked;
-    const status = kind === 'template' ? templateResidueStatus({ missing, modified, breakBefore, code, issues }) : '';
+    const status = kind === 'template' ? templateResidueStatus({ missing, modified, breakBefore, code, issues, planResidue }) : '';
+    const planAction = kind === 'template' ? planResidue?.action : null;
+    const planColor = planAction ? ACTION_COLORS[planAction] : null;
     const issueSeverity = issues.some((i) => i.severity === 'error')
         ? 'error'
         : (issues.length ? 'warning' : null);
@@ -152,6 +158,27 @@ const TemplateResidue = ({ code, resid, icode, missing, modified, breakBefore, i
                     {cell}
                 </Tooltip>
             ) : cell}
+            {planColor ? (
+                <Box
+                    data-testid="plan-action-marker"
+                    data-action={planAction}
+                    aria-label={ACTION_SHORT_LABELS[planAction] || planAction}
+                    sx={{
+                        position: 'absolute',
+                        bottom: 1,
+                        left: '20%',
+                        right: '20%',
+                        height: 3,
+                        borderRadius: 1,
+                        bgcolor: planColor === 'grey' ? 'text.disabled' : `${planColor}.main`,
+                        // Side chain only: dashed look (backbone kept); full rebuild: solid.
+                        ...(planAction === 'rebuild_sidechain' ? {
+                            backgroundImage: (theme) => `repeating-linear-gradient(90deg, transparent 0 3px, ${theme.palette.background.paper} 3px 5px)`,
+                        } : {}),
+                        pointerEvents: 'none',
+                    }}
+                />
+            ) : null}
             {issueSeverity ? (
                 <Box
                     aria-hidden
@@ -172,6 +199,23 @@ const TemplateResidue = ({ code, resid, icode, missing, modified, breakBefore, i
         </Box>
     );
 };
+TemplateResidue.propTypes = {
+    code: PropTypes.string,
+    resid: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    icode: PropTypes.string,
+    missing: PropTypes.bool,
+    modified: PropTypes.bool,
+    breakBefore: PropTypes.bool,
+    issues: PropTypes.array,
+    planResidue: PropTypes.object,
+    kind: PropTypes.string,
+    showControls: PropTypes.bool,
+    masked: PropTypes.bool,
+    onToggle: PropTypes.func,
+    onContextMenu: PropTypes.func,
+    isHovered: PropTypes.bool,
+};
+
 export default function TemplateSequence({
     mapping,
     maxResidueCount = null,
@@ -281,6 +325,10 @@ export default function TemplateSequence({
             const issues = (pos?.issues || []).filter((i) => i.severity !== 'info');
             if (issues.length) reportIssuesByIndex.set(Number(pos.index), issues);
         }
+        // Local rebuild actions by designed residue index (= cell index); only when the job runs mode A.
+        const planByIndex = planIsLocalRebuild(mapping?.rebuildPlan) && typeof sequenceIndex === 'number'
+            ? planResiduesByIndex(mapping.rebuildPlan, sequenceIndex)
+            : new Map();
 
         const aaStart = offsetCount;
         // const aaEnd = offsetCount + aaSlots; // exclusive
@@ -314,6 +362,7 @@ export default function TemplateSequence({
                         modified: !!residue.isModified,
                         breakBefore: !!residue.breakBefore,
                         issues: masked ? [] : (reportIssuesByIndex.get(aaIdx) || []),
+                        planResidue: planByIndex.get(slotIdx) ?? null,
                     };
                 }
 
@@ -345,7 +394,7 @@ export default function TemplateSequence({
             // Fallback (should not normally hit)
             return { code: '-', resid: null, kind: 'pad', masked: false };
         });
-    }, [totalSlots, offsetCount, aaSlots, templateResidues, manualMaskSet, trailingCapCount, mapping?.report]);
+    }, [totalSlots, offsetCount, aaSlots, templateResidues, manualMaskSet, trailingCapCount, mapping?.report, mapping?.rebuildPlan, sequenceIndex]);
 
     const canEdit = typeof sequenceIndex === 'number' && !!onEditMapping;
 
@@ -431,6 +480,7 @@ export default function TemplateSequence({
                         modified={!!cell.modified}
                         breakBefore={!!cell.breakBefore}
                         issues={cell.issues || []}
+                        planResidue={cell.planResidue ?? null}
                         kind={cell.kind}
                         showControls={showControls}
                         onContextMenu={onContextMenu}
@@ -454,6 +504,8 @@ export default function TemplateSequence({
             {isEnabled ? (
                 <TemplateMappingSummary
                     report={mapping.report}
+                    plan={mapping.rebuildPlan ?? null}
+                    preflight={mapping.preflight ?? null}
                     loading={!!mapping.reportLoading}
                     error={mapping.reportError}
                     onMaskPosition={canEdit ? (idx) => updateMasks((set) => set.add(idx)) : undefined}
@@ -462,3 +514,26 @@ export default function TemplateSequence({
         </Box>
     );
 }
+
+TemplateSequence.propTypes = {
+    mapping: PropTypes.shape({
+        enabled: PropTypes.bool,
+        chainId: PropTypes.string,
+        start: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+        end: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+        offset: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+        trailingCapCount: PropTypes.number,
+        manualMasks: PropTypes.array,
+        templateResidues: PropTypes.array,
+        report: PropTypes.object,
+        rebuildPlan: PropTypes.object,
+        preflight: PropTypes.object,
+        reportLoading: PropTypes.bool,
+        reportError: PropTypes.string,
+    }),
+    maxResidueCount: PropTypes.number,
+    hasScaffoldTemplate: PropTypes.bool,
+    sequenceIndex: PropTypes.number,
+    onEditMapping: PropTypes.func,
+    onOpenScaffoldDialog: PropTypes.func,
+};

@@ -287,6 +287,21 @@ export function buildEmbeddingOptionsPayload(schema, settings, endpoint = null) 
 }
 
 /**
+ * `embedding_options` for the template mapping report: the Generate 3D template payload, with
+ * `template.template_mode` always explicit. The report resolves the rebuild plan as local rebuild, so
+ * without it the plan would describe mode A while the job runs the endpoint's mode (B until PR 13).
+ */
+export function buildMappingReportOptions(schema, settings) {
+    if (!schema?.json_schema) return undefined;
+    const out = buildEmbeddingOptionsPayload(schema, settings, TEMPLATE_ENDPOINT) || {};
+    const mode = settingsToValues(schema, settings)?.template?.template_mode;
+    if (mode && out.template?.template_mode === undefined) {
+        out.template = { ...(out.template || {}), template_mode: mode };
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+/**
  * Modes whose fields matter in the dialog. Without a template only the no-template path runs. With one,
  * mode A can route to B (rebuild fraction, unmapped chain), and B runs A when the fallback is on.
  */

@@ -21,7 +21,7 @@ import EmbeddingLogDialog from '../output/EmbeddingLog/EmbeddingLogDialog';
 import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
 import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
 import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
-import { buildEmbeddingOptionsPayload, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
+import { buildEmbeddingOptionsPayload, buildMappingReportOptions, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import { usePersistDesign, useInitialDesignState } from '../../../src/hooks/usePersistDesign';
 import { useSplitLayout } from '../../../src/hooks/useSplitLayout';
@@ -949,7 +949,13 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     const effectiveAnyScaffoldEnabled = isTemplateMode && anyScaffoldEnabled;
     const [templateOverlapOpen, setTemplateOverlapOpen] = useState(false);
 
-    // Pre-flight template mapping check (same report the conformer job applies).
+    // Pre-flight template mapping check (same report the conformer job applies). The 3D options go
+    // with it so the rebuild plan describes the mode the job will run; wait for the options schema
+    // (a failed schema load sends none).
+    const mappingReportOptions = useMemo(
+        () => buildMappingReportOptions(embeddingOptionsSchema, embeddingOptionsSettings),
+        [embeddingOptionsSchema, embeddingOptionsSettings],
+    );
     const {
         report: templateReport,
         loading: templateReportLoading,
@@ -957,13 +963,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     } = useTemplateMappingReport({
         biln: normalizeBilnForGen(committedBiln),
         payload: scaffoldMappingPayload,
-        enabled: effectiveAnyScaffoldEnabled,
+        enabled: effectiveAnyScaffoldEnabled && !(embeddingOptionsSchemaLoading && !embeddingOptionsSchema),
+        embeddingOptions: mappingReportOptions,
     });
     const scaffoldMappingsWithReport = useMemo(
         () => (scaffoldMappings || []).map((m, idx) => (m?.enabled
             ? {
                 ...m,
                 report: chainReport(templateReport, idx),
+                rebuildPlan: templateReport?.rebuild_plan ?? null,
+                preflight: templateReport?.preflight ?? null,
                 reportLoading: templateReportLoading,
                 reportError: templateReportError,
             }

@@ -10,21 +10,27 @@ const REPORT_URL = '/api/core/molecules/template_mapping_report';
  * masked positions, rejected backbone atoms, chirality mismatches, backbone
  * breaks between bonded designed residues), without embedding.
  *
+ * The report also carries the local `rebuild_plan` and the `preflight` check. They depend on
+ * `embeddingOptions` (the 3D options payload, see `buildMappingReportOptions`), which is sent so the
+ * plan matches the mode the job will use.
+ *
  * The request is debounced and keyed by a signature of its inputs; a report is
  * only returned while it matches the current inputs, so stale results are never
  * displayed against an edited mapping.
  *
  * @param {{ biln: string|null, payload: {template_id: string, mappings: object[]}|null,
- *           enabled: boolean, debounceMs?: number }} params
+ *           enabled: boolean, embeddingOptions?: object, debounceMs?: number }} params
  * @returns {{ report: object|null, loading: boolean, error: string|null }}
  */
-export function useTemplateMappingReport({ biln, payload, enabled, debounceMs = 400 }) {
+export function useTemplateMappingReport({ biln, payload, enabled, embeddingOptions = undefined, debounceMs = 400 }) {
     const signature = useMemo(() => {
         if (!enabled || !biln || !payload?.template_id || !Array.isArray(payload?.mappings) || !payload.mappings.length) {
             return null;
         }
-        return JSON.stringify({ biln, template_id: payload.template_id, scaffold_mappings: payload.mappings });
-    }, [biln, payload, enabled]);
+        const body = { biln, template_id: payload.template_id, scaffold_mappings: payload.mappings };
+        if (embeddingOptions && Object.keys(embeddingOptions).length) body.embedding_options = embeddingOptions;
+        return JSON.stringify(body);
+    }, [biln, payload, enabled, embeddingOptions]);
 
     const [state, setState] = useState({ signature: null, report: null, error: null });
 

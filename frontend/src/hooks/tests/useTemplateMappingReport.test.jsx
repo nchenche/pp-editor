@@ -64,6 +64,28 @@ describe('useTemplateMappingReport', () => {
         expect(result.current.loading).toBe(true);
     });
 
+    it('sends the embedding options and asks again when they change', async () => {
+        fetch.mockResolvedValue(jsonResponse({ status: 'success', data: REPORT }));
+        const optionsB = { template: { template_mode: 'global_restrained' } };
+        const { result, rerender } = renderHook((props) => useTemplateMappingReport(props), {
+            initialProps: { biln: 'A-A-A', payload, enabled: true, embeddingOptions: optionsB },
+        });
+        await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+        expect(JSON.parse(fetch.mock.calls[0][1].body).embedding_options).toEqual(optionsB);
+
+        // Same options in a new object: no new request.
+        rerender({ biln: 'A-A-A', payload, enabled: true, embeddingOptions: { template: { template_mode: 'global_restrained' } } });
+        await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(result.current.report).toEqual(REPORT);
+
+        rerender({ biln: 'A-A-A', payload, enabled: true, embeddingOptions: { template: { template_mode: 'local_rebuild' } } });
+        expect(result.current.report).toBeNull();
+        await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(fetch.mock.calls[1][1].body).embedding_options).toEqual({ template: { template_mode: 'local_rebuild' } });
+    });
+
     it('is idle when disabled and surfaces backend errors', async () => {
         const { result, rerender } = renderHook((props) => useTemplateMappingReport(props), {
             initialProps: { biln: 'A-A-A', payload, enabled: false },

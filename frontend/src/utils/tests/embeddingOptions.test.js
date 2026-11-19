@@ -6,6 +6,7 @@ import {
     TEMPLATE_ENDPOINT,
     activeModes,
     buildEmbeddingOptionsPayload,
+    buildMappingReportOptions,
     clientDefaults,
     hasCustomValues,
     mapServerErrors,
@@ -145,5 +146,27 @@ describe('embeddingOptions helpers', () => {
         const names = (s) => schemaSections(s).find((x) => x.key === 'template').fields.map((f) => f.name);
         expect(names(sorted)[0]).toBe('template_mode');
         expect(names(sorted)).toEqual(names(schema));
+    });
+});
+
+describe('buildMappingReportOptions (PR 12)', () => {
+    it('always sends the template mode the job will use', () => {
+        // Nothing customised: the job runs the endpoint mode (B), so the report must be told so.
+        expect(buildMappingReportOptions(schema, {})).toEqual({ template: { template_mode: 'global_restrained' } });
+        expect(buildMappingReportOptions(schema, { template: { template_mode: 'local_rebuild' } }))
+            .toEqual({ template: { template_mode: 'local_rebuild' } });
+    });
+
+    it('carries the rest of the Generate 3D template payload', () => {
+        const settings = { preset: 'fast', template: { template_mode: 'local_rebuild', flank_size: 3 }, embedding: { force_trans_amides: 'false' } };
+        expect(buildMappingReportOptions(schema, settings)).toEqual({
+            ...buildEmbeddingOptionsPayload(schema, settings, TEMPLATE_ENDPOINT),
+            template: { template_mode: 'local_rebuild', flank_size: 3 },
+        });
+        expect(buildMappingReportOptions(schema, settings).preset).toBe('fast');
+    });
+
+    it('is undefined without a schema', () => {
+        expect(buildMappingReportOptions(null, {})).toBeUndefined();
     });
 });
