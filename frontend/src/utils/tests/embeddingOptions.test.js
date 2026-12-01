@@ -75,6 +75,14 @@ describe('embeddingOptions payload', () => {
         expect(buildEmbeddingOptionsPayload(schema, settings)).toEqual(settings);
     });
 
+    it('sends ss_method only to the no-template endpoint, and only when it differs from the default', () => {
+        expect(schema.json_schema.properties.embedding.properties.ss_method.default).toBe('ideal_segments');
+        expect(buildEmbeddingOptionsPayload(schema, { embedding: { ss_method: 'ideal_segments' } }, CONFORMER_ENDPOINT)).toBeUndefined();
+        const legacy = { embedding: { ss_method: 'legacy', ss_bounds_tolerance: 0.5 } };
+        expect(buildEmbeddingOptionsPayload(schema, legacy, CONFORMER_ENDPOINT)).toEqual(legacy);
+        expect(buildEmbeddingOptionsPayload(schema, legacy, TEMPLATE_ENDPOINT)).toBeUndefined();
+    });
+
     it('ignores stored keys and values the schema no longer accepts', () => {
         const values = settingsToValues(schema, {
             preset: 'nope',

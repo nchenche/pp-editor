@@ -322,6 +322,31 @@
        "local_rebuild"
       ],
       "x-unit": "s"
+     },
+     "ss_method": {
+      "default": "ideal_segments",
+      "description": "Secondary-structure constraints. ideal_segments (default): ideal-geometry helix/strand segments, coil left free, no pregeneration; segments that cannot be held (e.g. inside a short disulfide loop) are dropped with a notice. legacy: set φ/ψ on a pregenerated conformer and anchor the whole backbone.",
+      "enum": [
+       "legacy",
+       "ideal_segments"
+      ],
+      "type": "string",
+      "x-advanced": false,
+      "x-modes": [
+       "no_template"
+      ]
+     },
+     "ss_bounds_tolerance": {
+      "default": 0.25,
+      "description": "ideal_segments: atom-pair distances inside a segment are held within this tolerance of the ideal geometry.",
+      "maximum": 2.0,
+      "minimum": 0.05,
+      "type": "number",
+      "x-advanced": true,
+      "x-modes": [
+       "no_template"
+      ],
+      "x-unit": "Å"
      }
     },
     "additionalProperties": false
@@ -657,7 +682,9 @@
       50
      ]
     ],
-    "time_budget_s": null
+    "time_budget_s": null,
+    "ss_method": "ideal_segments",
+    "ss_bounds_tolerance": 0.25
    },
    "template": {
     "template_mode": "local_rebuild",
@@ -726,7 +753,9 @@
       4
      ]
     ],
-    "time_budget_s": 1500.0
+    "time_budget_s": 1500.0,
+    "ss_method": "ideal_segments",
+    "ss_bounds_tolerance": 0.25
    },
    "template": {
     "template_mode": "local_rebuild",
@@ -782,7 +811,9 @@
     "box_size_mult": 2.0,
     "num_conformers": 1,
     "attempt_schedule": null,
-    "time_budget_s": 1500.0
+    "time_budget_s": 1500.0,
+    "ss_method": "ideal_segments",
+    "ss_bounds_tolerance": 0.25
    },
    "template": {
     "template_mode": "local_rebuild",

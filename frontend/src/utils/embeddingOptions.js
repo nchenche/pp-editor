@@ -49,6 +49,8 @@ export const FIELD_LABELS = {
     'embedding.num_conformers': 'Conformers',
     'embedding.attempt_schedule': 'Attempt schedule',
     'embedding.time_budget_s': 'Time budget',
+    'embedding.ss_method': 'Secondary-structure method',
+    'embedding.ss_bounds_tolerance': 'SS bounds tolerance',
     'template.template_mode': 'Template mode',
     'template.flank_size': 'Flank size',
     'template.anchor_atom_set': 'Anchor atoms',
@@ -82,6 +84,7 @@ export const ENUM_LABELS = {
         local_rebuild: 'Local rebuild (A)',
     },
     'embedding.force_trans_amides': { auto: 'auto', true: 'on', false: 'off' },
+    'embedding.ss_method': { ideal_segments: 'Ideal segments', legacy: 'Legacy (pregenerated backbone)' },
 };
 
 export const PRESET_LABELS = {
@@ -98,6 +101,8 @@ export const FIELD_NOTES = {
     'template.flank_size': 'Neighbouring residues rebuilt on each side of an edited residue.',
     'template.n_fragment_conformers': 'Conformers generated per rebuilt fragment; the best fit is grafted.',
     'minimization.enabled': 'Restrained minimisation of the rebuilt structure (local rebuild).',
+    'embedding.ss_method':
+        'Used when helix/strand constraints are set (no template). Ideal segments hold each helix or strand at ideal geometry and leave coil free; segments that cannot be held (e.g. inside a short disulfide loop) are dropped and listed in the embedding log.',
 };
 
 const SETTINGS_SECTION_KEYS = ['embedding', 'template', 'minimization', 'logging'];

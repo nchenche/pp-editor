@@ -4,6 +4,7 @@ import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-li
 import schema from '../../../../test/fixtures/embeddingOptionsSchema.json';
 import localLog from '../../../../test/fixtures/embedLogLocalRebuild.json';
 import noTemplateLog from '../../../../test/fixtures/embedLogNoTemplateTimeouts.json';
+import ssLog from '../../../../test/fixtures/embedLogSSIdeal.json';
 import { causeGlossary } from '../../../utils/embedLog';
 import EmbeddingLogView from './EmbeddingLogView';
 import EmbeddingLogDialog from './EmbeddingLogDialog';
@@ -62,6 +63,24 @@ describe('EmbeddingLogView', () => {
         expect(within(screen.getByTestId('embed-log-summary')).getByTestId('cause-chip-EXCEEDED_TIMEOUT')).toHaveTextContent('×32');
         expect(screen.queryByTestId('embed-log-template')).not.toBeInTheDocument();
         expect(screen.getByTestId('embed-log-notice-timeout_resolved')).toHaveTextContent('timeout_s: 3');
+    });
+
+    it('renders the secondary-structure quality and the dropped-segment notice', () => {
+        render(<EmbeddingLogView log={ssLog} glossary={glossary} />);
+        const block = screen.getByTestId('embed-log-ss-quality');
+        expect(block).toHaveTextContent('Method: ideal segments');
+        expect(screen.getByTestId('ss-quality-segments')).toHaveAttribute('data-status', 'warn');
+        expect(screen.getByTestId('ss-quality-segments')).toHaveTextContent('H7-9 · dropped: H2-6 (conflict)');
+        expect(screen.getByTestId('ss-quality-stereo')).toHaveAttribute('data-status', 'pass');
+        expect(screen.getByTestId('embed-log-notice-ss_segment_dropped')).toHaveTextContent(
+            'Secondary-structure segment dropped — H2-6: cannot be held with the rest of the molecule',
+        );
+        expect(screen.getByTestId('embed-log-notice-ss_segments')).toHaveTextContent('kept: H7-9');
+    });
+
+    it('has no secondary-structure section without an ss_quality entry', () => {
+        render(<EmbeddingLogView log={noTemplateLog} glossary={glossary} />);
+        expect(screen.queryByTestId('embed-log-ss')).toBeNull();
     });
 
     it('shows live counts from the entries while the summary is not written yet', () => {

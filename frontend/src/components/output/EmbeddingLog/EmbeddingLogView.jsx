@@ -17,6 +17,7 @@ import {
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningIcon from '@mui/icons-material/Warning';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 
 import CauseChips from './CauseChips';
 import {
@@ -28,8 +29,9 @@ import {
     groupEmbedCalls,
     lastOfType,
     modeTitle,
-    noticeDetails,
     noticeLabel,
+    noticeText,
+    ssQualityChecks,
     summarizeEmbedCalls,
     validationCheckDetail,
 } from '../../../utils/embedLog';
@@ -307,6 +309,37 @@ function ValidationBlock({ validations }) {
 
 ValidationBlock.propTypes = { validations: PropTypes.array.isRequired };
 
+const STATUS_ICON = {
+    pass: [CheckCircleIcon, 'success.main'],
+    warn: [WarningIcon, 'warning.main'],
+    fail: [ErrorOutlineIcon, 'error.main'],
+    info: [InfoOutlinedIcon, 'text.secondary'],
+};
+
+function SSQualityBlock({ quality }) {
+    const checks = ssQualityChecks(quality);
+    if (!checks.length) return null;
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }} data-testid="embed-log-ss-quality">
+            <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 500 }}>
+                Method: {quality.method === 'legacy' ? 'legacy (pregenerated backbone)' : 'ideal segments'}
+            </Typography>
+            {checks.map((c) => {
+                const [Icon, color] = STATUS_ICON[c.status] || STATUS_ICON.info;
+                return (
+                    <Box key={c.name} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pl: 1 }} data-testid={`ss-quality-${c.name}`} data-status={c.status}>
+                        <Icon sx={{ fontSize: 16, color }} titleAccess={c.status} />
+                        <Typography variant="caption" sx={{ fontWeight: 600 }}>{c.label}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{c.text}</Typography>
+                    </Box>
+                );
+            })}
+        </Box>
+    );
+}
+
+SSQualityBlock.propTypes = { quality: PropTypes.object.isRequired };
+
 function MinimizationLines({ items }) {
     if (!items.length) return null;
     return (
@@ -351,7 +384,7 @@ function NoticesBlock({ caps, crosslinks, notices, failures, retries }) {
                 </Typography>
             ))}
             {notices.map((n) => {
-                const details = noticeDetails(n.details);
+                const details = noticeText(n);
                 return (
                     <Typography key={n.seq} variant="body2" sx={{ fontSize: 12 }} data-testid={`embed-log-notice-${n.code}`}>
                         <strong>{noticeLabel(n.code)}</strong>
@@ -379,6 +412,7 @@ export default function EmbeddingLogView({ log, live = false, glossary = {} }) {
     const fragmentResults = entriesOfType(entries, 'fragment_result');
     const minimizations = entriesOfType(entries, 'minimization');
     const validations = entriesOfType(entries, 'validation');
+    const ssQuality = lastOfType(entries, 'ss_quality');
     const noticeLists = useMemo(() => ({
         caps: capNotices(entries),
         crosslinks: crosslinkNotices(entries),
@@ -406,6 +440,12 @@ export default function EmbeddingLogView({ log, live = false, glossary = {} }) {
             {fragmentResults.length > 0 && (
                 <Section title="Rebuilt fragments">
                     <FragmentsTable results={fragmentResults} />
+                </Section>
+            )}
+
+            {ssQuality && (
+                <Section title="Secondary structure" testId="embed-log-ss">
+                    <SSQualityBlock quality={ssQuality} />
                 </Section>
             )}
 

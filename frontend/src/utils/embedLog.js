@@ -37,7 +37,21 @@ const NOTICE_LABELS = {
     fallback_not_chained: 'Fallback not chained',
     fallback_skipped: 'Fallback skipped',
     local_rebuild_done: 'Local rebuild finished',
+    ss_segments: 'Secondary-structure segments',
+    ss_segment_dropped: 'Secondary-structure segment dropped',
+    ss_no_segment_kept: 'No secondary-structure segment kept',
+    ss_conformer_reflected: 'Mirror image corrected',
 };
+
+const SS_DROP_REASONS = {
+    conflict: 'cannot be held with the rest of the molecule (e.g. inside a short disulfide loop)',
+    too_short: 'a single residue',
+    ring: 'inside a ring',
+};
+
+function chainPrefix(chain) {
+    return chain != null && Number(chain) > 0 ? `chain ${Number(chain) + 1} ` : '';
+}
 
 export function modeTitle(mode) {
     return MODE_TITLES[mode] || (mode ? String(mode) : '—');
@@ -240,6 +254,76 @@ export function noticeDetails(details) {
         }
         if (typeof v === 'object') continue;
         out.push(`${k}: ${typeof v === 'number' && !Number.isInteger(v) ? Number(v.toFixed(3)) : v}`);
+    }
+    return out;
+}
+
+/**
+ * Detail strings of a notice: readable text for the secondary-structure notices, else
+ * `noticeDetails`.
+ */
+export function noticeText(notice) {
+    const d = notice?.details || {};
+    switch (notice?.code) {
+        case 'ss_segment_dropped':
+            return [`${chainPrefix(d.chain)}${d.residues ?? '?'}: ${SS_DROP_REASONS[d.reason] || String(d.reason ?? 'dropped').replace(/_/g, ' ')}`];
+        case 'ss_segments': {
+            const kept = (Array.isArray(d.kept) ? d.kept : []).map((k) => `${chainPrefix(k.chain)}${k.residues}`);
+            const out = [kept.length ? `kept: ${kept.join(', ')}` : 'none kept'];
+            if (d.coord_map?.residues) out.push(`held exactly: ${chainPrefix(d.coord_map.chain)}${d.coord_map.residues}`);
+            if (d.dropped) out.push(`${d.dropped} dropped`);
+            if (d.tolerance != null) out.push(`tolerance ${d.tolerance} Å`);
+            return out;
+        }
+        case 'ss_no_segment_kept':
+            return ['embedded without secondary-structure constraints'];
+        case 'ss_conformer_reflected':
+            return [`conformer reflected so that ${d.stereocentres != null ? `its ${d.stereocentres}` : 'its'} stereocentres match the input`];
+        default:
+            return noticeDetails(d);
+    }
+}
+
+// Plan §5 thresholds (ss-constraints): helix H-bonds intact and φ/ψ close to their targets.
+export const SS_HELIX_FRACTION_OK = 0.9;
+export const SS_PHI_PSI_MAE_OK = 5;
+
+/**
+ * Lines for an `ss_quality` log entry: `[{ name, label, status: 'pass'|'warn'|'fail'|'info', text }]`.
+ */
+export function ssQualityChecks(q) {
+    if (!q || typeof q !== 'object') return [];
+    const out = [];
+    const segs = (Array.isArray(q.segments) ? q.segments : []).map((s) => `${chainPrefix(s.chain)}${s.residues}`);
+    const dropped = (Array.isArray(q.dropped) ? q.dropped : []).map((s) => `${chainPrefix(s.chain)}${s.residues} (${String(s.reason || '').replace(/_/g, ' ')})`);
+    out.push({
+        name: 'segments', label: 'segments', status: dropped.length ? 'warn' : 'info',
+        text: `${segs.length ? segs.join(', ') : 'none'}${dropped.length ? ` · dropped: ${dropped.join(', ')}` : ''}`,
+    });
+    const hb = q.helix_hbonds || {};
+    if (hb.n) {
+        out.push({
+            name: 'helix_hbonds', label: 'helix H-bonds',
+            status: hb.fraction_ok >= SS_HELIX_FRACTION_OK ? 'pass' : 'warn',
+            text: `${hb.ok}/${hb.n} intact (O···N 2.7–3.3 Å)${hb.mean != null ? `, mean ${hb.mean} Å` : ''}`,
+        });
+    }
+    const pp = q.phi_psi || {};
+    if (pp.n) {
+        out.push({
+            name: 'phi_psi', label: 'φ/ψ',
+            status: pp.mae <= SS_PHI_PSI_MAE_OK ? 'pass' : 'warn',
+            text: `mean error ${pp.mae}°, max ${pp.max}° (${pp.n} angles)`,
+        });
+    }
+    if (q.stereo_inverted != null) {
+        out.push({
+            name: 'stereo', label: 'stereo', status: q.stereo_inverted ? 'fail' : 'pass',
+            text: q.stereo_inverted ? `${q.stereo_inverted} inverted stereocentre(s)` : 'no inverted stereocentre',
+        });
+    }
+    if (q.heavy_clashes != null) {
+        out.push({ name: 'clashes', label: 'clashes', status: 'info', text: `${q.heavy_clashes} heavy-atom pair(s) < 2.5 Å` });
     }
     return out;
 }

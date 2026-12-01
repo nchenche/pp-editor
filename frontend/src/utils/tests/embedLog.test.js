@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import localLog from '../../../test/fixtures/embedLogLocalRebuild.json';
 import noTemplateLog from '../../../test/fixtures/embedLogNoTemplateTimeouts.json';
+import ssLog from '../../../test/fixtures/embedLogSSIdeal.json';
 import {
     capNotices,
     formatLiveCounts,
@@ -9,8 +10,12 @@ import {
     groupEmbedCalls,
     maxSeq,
     mergeEmbedLog,
+    lastOfType,
     noticeDetails,
+    noticeLabel,
+    noticeText,
     readLiveEmbedding,
+    ssQualityChecks,
     summarizeEmbedCalls,
 } from '../embedLog';
 
@@ -91,5 +96,49 @@ describe('embedLog helpers', () => {
         expect(formatLiveEmbedding(live)).toBe('No template · attempt 5/90');
         expect(formatLiveCounts(summarizeEmbedCalls(noTemplateLog.entries)))
             .toBe('16 calls (16 failed) · 0 conformers · EXCEEDED_TIMEOUT ×32, MINIMIZE_FOURTH_DIMENSION ×16');
+    });
+});
+
+describe('secondary-structure log entries (ss-constraints)', () => {
+    const notice = (code) => ssLog.entries.find((e) => e.type === 'notice' && e.code === code);
+
+    it('labels and explains the SS notices', () => {
+        expect(noticeLabel('ss_segment_dropped')).toBe('Secondary-structure segment dropped');
+        expect(noticeText(notice('ss_segment_dropped'))).toEqual([
+            'H2-6: cannot be held with the rest of the molecule (e.g. inside a short disulfide loop)',
+        ]);
+        // `kept` is a list of objects, which the generic formatter would drop.
+        expect(noticeDetails(notice('ss_segments').details).join(' ')).not.toContain('H7-9');
+        expect(noticeText(notice('ss_segments'))).toEqual(['kept: H7-9', 'held exactly: H7-9', '1 dropped', 'tolerance 0.25 Å']);
+        expect(noticeText({ code: 'ss_segment_dropped', details: { chain: 1, ss: 'E', residues: 'E3-3', reason: 'too_short' } }))
+            .toEqual(['chain 2 E3-3: a single residue']);
+        expect(noticeText({ code: 'ss_no_segment_kept', details: { dropped: 2 } })).toEqual(['embedded without secondary-structure constraints']);
+        expect(noticeText({ code: 'ss_conformer_reflected', details: { conf_id: 0, stereocentres: 10 } }))
+            .toEqual(['conformer reflected so that its 10 stereocentres match the input']);
+        // Other notices keep the generic details.
+        expect(noticeText({ code: 'timeout_resolved', details: { timeout_s: 30 } })).toEqual(['timeout_s: 30']);
+    });
+
+    it('turns the ss_quality entry into checks', () => {
+        const checks = ssQualityChecks(lastOfType(ssLog.entries, 'ss_quality'));
+        const byName = Object.fromEntries(checks.map((c) => [c.name, c]));
+        expect(byName.segments).toMatchObject({ status: 'warn', text: 'H7-9 · dropped: H2-6 (conflict)' });
+        expect(byName.phi_psi.status).toBe('pass');
+        expect(byName.stereo).toMatchObject({ status: 'pass', text: 'no inverted stereocentre' });
+        expect(byName.clashes.status).toBe('info');
+        // A 3-residue helix has no i→i+4 H-bond to measure.
+        expect(byName.helix_hbonds).toBeUndefined();
+    });
+
+    it('flags broken helices, φ/ψ drift and inverted stereocentres', () => {
+        const checks = ssQualityChecks({
+            method: 'legacy', segments: [{ chain: 0, residues: 'H1-10' }], dropped: [],
+            helix_hbonds: { n: 6, ok: 1, fraction_ok: 0.167, mean: 3.9 },
+            phi_psi: { n: 18, mae: 22.5, max: 140 }, heavy_clashes: 7, stereo_inverted: 2,
+        });
+        const status = Object.fromEntries(checks.map((c) => [c.name, c.status]));
+        expect(status).toEqual({ segments: 'info', helix_hbonds: 'warn', phi_psi: 'warn', stereo: 'fail', clashes: 'info' });
+        expect(checks.find((c) => c.name === 'helix_hbonds').text).toBe('1/6 intact (O···N 2.7–3.3 Å), mean 3.9 Å');
+        expect(ssQualityChecks(null)).toEqual([]);
     });
 });

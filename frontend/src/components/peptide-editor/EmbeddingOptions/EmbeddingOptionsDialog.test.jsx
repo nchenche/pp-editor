@@ -69,6 +69,16 @@ describe('EmbeddingOptionsDialog', () => {
         expect(timeout).toHaveValue(null);
         expect(timeout).toHaveAttribute('placeholder', 'auto');
         expect(screen.queryByText('custom')).toBeNull();
+
+        // Secondary-structure method: a basic field of the no-template form, default ideal segments.
+        const ssMethod = document.getElementById('emb-opt-embedding-ss-method');
+        expect(ssMethod).toHaveTextContent('Ideal segments');
+        expect(screen.getByText('Secondary-structure method')).toBeInTheDocument();
+    });
+
+    it('hides the secondary-structure method for template jobs', () => {
+        renderDialog({ templateEnabled: true });
+        expect(document.getElementById('emb-opt-embedding-ss-method')).toBeNull();
     });
 
     it('shows template fields for the selected template mode', () => {
