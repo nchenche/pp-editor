@@ -18,6 +18,7 @@ import { useTemplateMappingReport, chainReport, blockingIssues } from '../../../
 import TemplateNotesDialog from './TemplateNotesDialog';
 import EmbeddingOptionsDialog from './EmbeddingOptions/EmbeddingOptionsDialog';
 import EmbeddingLogDialog from '../output/EmbeddingLog/EmbeddingLogDialog';
+import SSQualityButton from '../output/EmbeddingLog/SSQualityButton';
 import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
 import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
 import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
@@ -134,6 +135,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         cancelJob: cancelConformerJob,
         isCanceling: isCancelingConformerJob,
         templateWarnings: conformerTemplateWarnings,
+        ssQuality: conformerSSQuality,
     } = useGenerate3D(API_BASE_URL);
 
     const sessionId = useSessionId();
@@ -2761,6 +2763,9 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                             </Button>
                                         </Tooltip>
                                     ) : null}
+
+                                    {/* Secondary-structure report of the displayed conformer (dropped segments, failed checks) */}
+                                    <SSQualityButton quality={conformerSSQuality} onClick={() => setEmbeddingLogOpen(true)} />
                                 </Box>
 
                                 {/* <Divider orientation="vertical" flexItem sx={{ height: 24, alignSelf: 'center', mx: 0.5 }} /> */}

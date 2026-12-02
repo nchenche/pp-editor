@@ -15,6 +15,7 @@ import {
     noticeLabel,
     noticeText,
     readLiveEmbedding,
+    ssQualityAlert,
     ssQualityChecks,
     summarizeEmbedCalls,
 } from '../embedLog';
@@ -140,5 +141,44 @@ describe('secondary-structure log entries (ss-constraints)', () => {
         expect(status).toEqual({ segments: 'info', helix_hbonds: 'warn', phi_psi: 'warn', stereo: 'fail', clashes: 'info' });
         expect(checks.find((c) => c.name === 'helix_hbonds').text).toBe('1/6 intact (O···N 2.7–3.3 Å), mean 3.9 Å');
         expect(ssQualityChecks(null)).toEqual([]);
+    });
+});
+
+describe('ssQualityAlert (toolbar button)', () => {
+    const clean = {
+        method: 'ideal_segments', segments: [{ chain: 0, residues: 'H1-10' }], dropped: [],
+        helix_hbonds: { n: 6, ok: 6, fraction_ok: 1, mean: 3.05 }, phi_psi: { n: 18, mae: 0, max: 0 },
+        heavy_clashes: 1, stereo_inverted: 0,
+    };
+
+    it('stays quiet when every segment was held and every check passed', () => {
+        expect(ssQualityAlert(clean)).toBeNull();
+        expect(ssQualityAlert(null)).toBeNull();
+        // Clashes are informative only.
+        expect(ssQualityAlert({ ...clean, heavy_clashes: 12 })).toBeNull();
+    });
+
+    it('reports dropped segments (fixture: in-loop helix)', () => {
+        const alert = ssQualityAlert(lastOfType(ssLog.entries, 'ss_quality'));
+        expect(alert.label).toBe('SS: 1 segment dropped');
+        expect(alert.severity).toBe('warning');
+        expect(alert.lines).toEqual([
+            'H2-6 dropped: cannot be held with the rest of the molecule (e.g. inside a short disulfide loop)',
+        ]);
+    });
+
+    it('reports failed checks, as an error for inverted stereocentres', () => {
+        const drift = ssQualityAlert({ ...clean, helix_hbonds: { n: 6, ok: 2, fraction_ok: 0.333, mean: 3.6 } });
+        expect(drift).toMatchObject({ label: 'SS: check geometry', severity: 'warning' });
+        expect(drift.lines).toEqual(['helix H-bonds: 2/6 intact (O···N 2.7–3.3 Å), mean 3.6 Å']);
+
+        const mirrored = ssQualityAlert({
+            ...clean, stereo_inverted: 3,
+            dropped: [{ chain: 1, residues: 'E1-1', reason: 'too_short' }, { chain: 0, residues: 'H2-6', reason: 'conflict' }],
+        });
+        expect(mirrored.label).toBe('SS: 2 segments dropped');
+        expect(mirrored.severity).toBe('error');
+        expect(mirrored.lines).toContain('chain 2 E1-1 dropped: a single residue');
+        expect(mirrored.lines).toContain('stereo: 3 inverted stereocentre(s)');
     });
 });

@@ -79,6 +79,13 @@ export function useGenerate3D(baseUrlOverride) {
         return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
     }, [jobState, resultRef]);
 
+    // Secondary-structure report of the current successful job (result_ref.ss_quality, no-template jobs).
+    const ssQuality = useMemo(() => {
+        if (jobState !== 'success') return null;
+        const q = resultRef?.ss_quality;
+        return q && typeof q === 'object' ? q : null;
+    }, [jobState, resultRef]);
+
     useLayoutEffect(() => {
         if (!jobDerivedResult) return;
         setResult((prev) => {
@@ -302,6 +309,7 @@ export function useGenerate3D(baseUrlOverride) {
         // Async job extras (safe to ignore by old call sites)
         jobId,
         templateWarnings,
+        ssQuality,
         jobState,
         progress,
         progressMessage,

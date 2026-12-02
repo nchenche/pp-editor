@@ -328,6 +328,31 @@ export function ssQualityChecks(q) {
     return out;
 }
 
+/**
+ * What the toolbar should flag about a job's `ss_quality` (`result_ref.ss_quality`), or null when every
+ * requested segment was held and every check passed:
+ * `{ label, severity: 'warning'|'error', lines: [string] }`.
+ */
+export function ssQualityAlert(q) {
+    if (!q || typeof q !== 'object') return null;
+    const dropped = Array.isArray(q.dropped) ? q.dropped : [];
+    const checks = ssQualityChecks(q).filter((c) => c.name !== 'segments');
+    const bad = checks.filter((c) => c.status === 'warn' || c.status === 'fail');
+    if (!dropped.length && !bad.length) return null;
+    const lines = [];
+    for (const d of dropped) {
+        lines.push(`${chainPrefix(d.chain)}${d.residues} dropped: ${SS_DROP_REASONS[d.reason] || String(d.reason ?? '').replace(/_/g, ' ')}`);
+    }
+    for (const c of bad) lines.push(`${c.label}: ${c.text}`);
+    return {
+        label: dropped.length
+            ? `SS: ${dropped.length} segment${dropped.length === 1 ? '' : 's'} dropped`
+            : 'SS: check geometry',
+        severity: bad.some((c) => c.status === 'fail') ? 'error' : 'warning',
+        lines,
+    };
+}
+
 /** Short text for a validation check (the most telling detail, when known). */
 export function validationCheckDetail(check) {
     const d = check?.details || {};

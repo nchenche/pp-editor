@@ -115,4 +115,24 @@ describe('useGenerate3D', () => {
     expect(start.mock.calls[1][0].endpoint).toBe('/api/core/molecules/generate_conformer');
     expect(start.mock.calls[1][0].embeddingOptions).toBeUndefined();
   });
+
+  it('exposes result_ref.ss_quality of a successful job only', () => {
+    const quality = { method: 'ideal_segments', dropped: [{ chain: 0, residues: 'H2-6', reason: 'conflict' }] };
+    const base = {
+      jobId: 'job-ss', progress: null, progressMessage: null, mappingMessage: null, mappingRaw: null,
+      progressLog: null, error: null, errorType: '', isActive: false, isStarting: false, isCanceling: false,
+      start: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(),
+    };
+    mockJob = { ...base, state: 'success', resultRef: { properties: { PDB: 'P' }, ss_quality: quality } };
+    const { result, rerender } = renderHook(() => useGenerate3D(''));
+    expect(result.current.ssQuality).toEqual(quality);
+
+    mockJob = { ...mockJob, state: 'running' };
+    rerender();
+    expect(result.current.ssQuality).toBeNull();
+
+    mockJob = { ...base, state: 'success', resultRef: { properties: { PDB: 'P' } } };
+    rerender();
+    expect(result.current.ssQuality).toBeNull();
+  });
 });
