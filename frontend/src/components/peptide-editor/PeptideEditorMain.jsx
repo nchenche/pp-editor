@@ -21,7 +21,14 @@ import EmbeddingLogDialog from '../output/EmbeddingLog/EmbeddingLogDialog';
 import SSQualityButton from '../output/EmbeddingLog/SSQualityButton';
 import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
 import { getViewerPlaceholder } from '../../utils/viewerPlaceholder';
-import { TEMPLATE_VIEW_STORAGE_KEY, clampTemplateOpacityPct, readStoredTemplateView, resolveTemplateView } from '../../utils/templateView';
+import {
+    PEPTIDE_OPACITY_STORAGE_KEY,
+    TEMPLATE_VIEW_STORAGE_KEY,
+    clampPeptideOpacityPct,
+    clampTemplateOpacityPct,
+    readStoredTemplateView,
+    resolveTemplateView,
+} from '../../utils/templateView';
 import TemplateViewControl from './Viewer3D/TemplateViewControl';
 import TemplateFitSummary from './Viewer3D/TemplateFitSummary';
 import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
@@ -388,6 +395,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         }
     });
 
+    const [peptideBothOpacityPct, setPeptideBothOpacityPct] = useState(() => {
+        try {
+            return clampPeptideOpacityPct(window?.localStorage?.getItem(PEPTIDE_OPACITY_STORAGE_KEY));
+        } catch {
+            return clampPeptideOpacityPct(null);
+        }
+    });
+
     const [lockCamera, setLockCamera] = useState(() => {
         try {
             const raw = window?.localStorage?.getItem(MOLSTAR_LOCK_CAMERA_STORAGE_KEY);
@@ -464,6 +479,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             // ignore
         }
     }, [templateOverlayOpacityPct]);
+
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(PEPTIDE_OPACITY_STORAGE_KEY, String(peptideBothOpacityPct));
+        } catch {
+            // ignore
+        }
+    }, [peptideBothOpacityPct]);
 
     useEffect(() => {
         try {
@@ -2819,6 +2842,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         onModeChange={setTemplateViewMode}
                                         opacityPct={templateOverlayOpacityPct}
                                         onOpacityChange={setTemplateOverlayOpacityPct}
+                                        peptideOpacityPct={peptideBothOpacityPct}
+                                        onPeptideOpacityChange={setPeptideBothOpacityPct}
                                         cameraLocked={lockCamera}
                                         onCameraLockedChange={setLockCamera}
                                     />
@@ -3188,6 +3213,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         templateHidden={!templateView.showTemplate}
                                         templateFit={conformerTemplateFit}
                                         fitActive={templateFitShown}
+                                        peptideOpacity={templateView.mode === 'both' ? clampPeptideOpacityPct(peptideBothOpacityPct) / 100 : 1}
                                         templateOpacity={Math.min(1, Math.max(0, (Number(templateOverlayOpacityPct) || 0) / 100))}
                                         templateMappings={isTemplateMode ? scaffoldMappings : []}
                                         showOtherChains={templateShowOtherChains}

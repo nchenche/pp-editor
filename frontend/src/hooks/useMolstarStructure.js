@@ -109,6 +109,8 @@ export function useMolstarStructure(pluginRef, {
     // they do (the params themselves are not compared).
     colorThemeParams = null,
     colorThemeKey = '',
+    // Extra Mol* typeParams per representation type (e.g. thinner sticks), merged with the alpha.
+    typeParamsByRep = null,
 } = {}) {
     const [structure, setStructure] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -462,7 +464,14 @@ export function useMolstarStructure(pluginRef, {
         const isNewStructure = prevStructureRef.current !== structure;
         const colorSig = `${effectiveColor}|${colorThemeParams ? colorThemeKey : ''}`;
         const colorChanged = prevColor !== colorSig;
-        const alphaSig = enabled.map((rep) => `${rep}:${getAlphaForRep(rep)}`).join('|');
+        const getTypeParams = (repType) => {
+            const extra = typeParamsByRep && typeof typeParamsByRep === 'object'
+                ? typeParamsByRep[String(repType)]
+                : null;
+            return { ...(extra || {}), alpha: getAlphaForRep(repType) };
+        };
+        // Any typeParams change (alpha or extra) re-applies the representations.
+        const alphaSig = enabled.map((rep) => `${rep}:${JSON.stringify(getTypeParams(rep))}`).join('|');
         const alphaChanged = prevAlphaSigRef.current !== alphaSig;
 
         const removed = isNewStructure
@@ -504,7 +513,7 @@ export function useMolstarStructure(pluginRef, {
                                 type: repType,
                                 color: effectiveColor,
                                 colorParams: effectiveColorParams,
-                                typeParams: { alpha: getAlphaForRep(repType) }
+                                typeParams: getTypeParams(repType),
                             },
                             { tag: repTag(repType) }
                         );
@@ -525,7 +534,7 @@ export function useMolstarStructure(pluginRef, {
                             type: repType,
                             color: effectiveColor,
                             colorParams: effectiveColorParams,
-                            typeParams: { alpha: getAlphaForRep(repType) }
+                            typeParams: getTypeParams(repType),
                         },
                         { tag: repTag(repType) }
                     );
@@ -550,7 +559,7 @@ export function useMolstarStructure(pluginRef, {
             // Avoid throwing in effects; surface a minimal message
             console.warn('Mol* representation reconcile failed:', e);
         });
-    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep, colorThemeParams, colorThemeKey]);
+    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep, typeParamsByRep, colorThemeParams, colorThemeKey]);
 
     // Labels toggles (independent of representations)
     useEffect(() => {

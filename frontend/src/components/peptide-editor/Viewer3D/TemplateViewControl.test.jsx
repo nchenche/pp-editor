@@ -73,4 +73,20 @@ describe('TemplateViewControl', () => {
         render(<TemplateViewControl mode="both" available={ALL} onModeChange={vi.fn()} onOpacityChange={vi.fn()} />);
         expect(screen.queryByTestId('camera-lock-button')).toBeNull();
     });
+
+    it('offers the peptide opacity (10-100%) in Both only', () => {
+        const onPeptideOpacityChange = vi.fn();
+        const props = { available: ALL, onModeChange: vi.fn(), opacityPct: 25, onOpacityChange: vi.fn(), onPeptideOpacityChange };
+        const { rerender } = render(<TemplateViewControl mode="both" peptideOpacityPct={60} {...props} />);
+        fireEvent.click(screen.getByTestId('template-opacity-button'));
+        const slider = screen.getByRole('slider', { name: 'peptide opacity slider' });
+        expect(slider).toHaveAttribute('aria-valuenow', '60');
+        expect(slider).toHaveAttribute('aria-valuemin', '10');
+        fireEvent.change(slider, { target: { value: 35 } });
+        expect(onPeptideOpacityChange).toHaveBeenCalledWith(35);
+
+        rerender(<TemplateViewControl mode="template" peptideOpacityPct={60} {...props} />);
+        expect(screen.queryByRole('slider', { name: 'peptide opacity slider' })).toBeNull();
+        expect(screen.getByRole('slider', { name: 'template opacity slider' })).toBeInTheDocument();
+    });
 });

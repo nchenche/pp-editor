@@ -3,9 +3,11 @@ import { describe, it, expect } from 'vitest';
 import fixture from '../../../test/fixtures/templateFit1YCR.json';
 import {
     FIT_BIN_COLORS,
+    FIT_PEPTIDE_STICKS,
     fitColorEntries,
     fitEmphasisResidues,
     fitHoverLine,
+    fitPeptideRepParams,
     fitResidueKey,
     fitResidueIndex,
     fitSummary,
@@ -91,5 +93,23 @@ describe('formatAngstrom', () => {
     it('formats distances', () => {
         expect(formatAngstrom(0.2016)).toBe('0.20 Å');
         expect(formatAngstrom(null)).toBe('–');
+    });
+});
+
+describe('fitPeptideRepParams', () => {
+    it('scales every enabled representation by the peptide opacity (opaque by default)', () => {
+        const { alphaByRep, typeParamsByRep } = fitPeptideRepParams({
+            reps: ['ball-and-stick', 'cartoon'], alphaByRep: { cartoon: 0.5, line: 0.8 }, peptideOpacity: 0.4,
+        });
+        expect(alphaByRep['ball-and-stick']).toBeCloseTo(0.4);
+        expect(alphaByRep.cartoon).toBeCloseTo(0.2);
+        expect(alphaByRep.line).toBe(0.8);              // not enabled: left as is
+        expect(typeParamsByRep).toBeNull();
+    });
+
+    it('draws ball-and-stick as thin licorice when the fit is shown', () => {
+        const { alphaByRep, typeParamsByRep } = fitPeptideRepParams({ reps: ['ball-and-stick'], showFit: true });
+        expect(alphaByRep).toEqual({ 'ball-and-stick': 1 });
+        expect(typeParamsByRep).toEqual({ 'ball-and-stick': FIT_PEPTIDE_STICKS });
     });
 });

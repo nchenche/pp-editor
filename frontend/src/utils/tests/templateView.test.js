@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
     TEMPLATE_VIEW_STORAGE_KEY,
     LEGACY_TEMPLATE_OVERLAY_STORAGE_KEY,
+    clampPeptideOpacityPct,
     clampTemplateOpacityPct,
     readStoredTemplateView,
     resolveTemplateView,
@@ -29,6 +30,14 @@ describe('readStoredTemplateView', () => {
         expect(readStoredTemplateView(storage({ [TEMPLATE_VIEW_STORAGE_KEY]: 'nope' }))).toBe(null);
         expect(readStoredTemplateView(null)).toBe(null);
         expect(readStoredTemplateView({ getItem: () => { throw new Error('blocked'); } })).toBe(null);
+    });
+});
+
+describe('clampPeptideOpacityPct', () => {
+    it('clamps to 10-100 and defaults to 50', () => {
+        expect(clampPeptideOpacityPct(5)).toBe(10);
+        expect(clampPeptideOpacityPct('55')).toBe(55);
+        expect(clampPeptideOpacityPct(null)).toBe(50);
     });
 });
 

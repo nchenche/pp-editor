@@ -12,6 +12,33 @@ export const FIT_UNMEASURED_COLOR = 0xb0b0b0;
 export const FIT_TEMPLATE_COLOR = 0x9a9a9a;
 export const FIT_BIN_LABELS = { good: '< 0.5 Å', fair: '0.5–1.5 Å', poor: '≥ 1.5 Å' };
 
+// Comparison drawing (view Both with a fit): the mapped template residues as opaque dark-slate
+// sticks, the conformer as thin licorice so the template stays visible where the two overlap.
+// sizeAspectRatio 1 makes atoms and bonds the same radius (licorice).
+export const FIT_TEMPLATE_STICK_COLOR = 0x37474f;
+export const FIT_TEMPLATE_STICKS = { sizeFactor: 0.05, sizeAspectRatio: 1 };
+export const FIT_PEPTIDE_STICKS = { sizeFactor: 0.07, sizeAspectRatio: 1 };
+export const FIT_EMPHASIS_STICKS = { sizeFactor: 0.09, sizeAspectRatio: 1 };
+
+function unitAlpha(value, fallback = 1) {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
+}
+
+/**
+ * Representation parameters of the conformer in the comparison.
+ *
+ * - `alphaByRep`: for every representation in `reps`, the user's alpha (opaque by default)
+ *   multiplied by `peptideOpacity` (view Both);
+ * - `typeParamsByRep`: thin licorice for ball-and-stick when the fit is shown, else null.
+ */
+export function fitPeptideRepParams({ reps = [], alphaByRep = {}, peptideOpacity = 1, showFit = false } = {}) {
+    const scale = unitAlpha(peptideOpacity);
+    const alpha = { ...(alphaByRep || {}) };
+    for (const rep of reps || []) alpha[rep] = unitAlpha(alpha[rep]) * scale;
+    return { alphaByRep: alpha, typeParamsByRep: showFit ? { 'ball-and-stick': FIT_PEPTIDE_STICKS } : null };
+}
+
 export function readTemplateFit(resultRef) {
     const fit = resultRef?.template_fit;
     return fit && typeof fit === 'object' && Array.isArray(fit.residues) ? fit : null;

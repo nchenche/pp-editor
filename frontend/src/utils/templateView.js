@@ -11,6 +11,18 @@ export const TEMPLATE_OPACITY_MIN = 5;
 export const TEMPLATE_OPACITY_MAX = 100;
 export const TEMPLATE_OPACITY_DEFAULT = 25;
 
+// Conformer opacity in the Both view (on top of the per-representation opacity).
+export const PEPTIDE_OPACITY_STORAGE_KEY = 'pp-editor:molstar-peptide-opacity-both:v2';
+export const PEPTIDE_OPACITY_MIN = 10;
+export const PEPTIDE_OPACITY_MAX = 100;
+export const PEPTIDE_OPACITY_DEFAULT = 50;
+
+export function clampPeptideOpacityPct(value) {
+    const n = Number(value);
+    if (value == null || value === '' || !Number.isFinite(n)) return PEPTIDE_OPACITY_DEFAULT;
+    return Math.min(PEPTIDE_OPACITY_MAX, Math.max(PEPTIDE_OPACITY_MIN, Math.round(n)));
+}
+
 /**
  * Saved mode, or null for automatic (Both once a conformer exists).
  * Falls back to the old overlay switch: 'false' -> 'peptide'.

@@ -15,13 +15,17 @@ import { getTemplateChainDisplay } from '../../../utils/templateChains';
 import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state';
 import { TEMPLATE_FIT_THEME } from './molstar/templateFitColorTheme';
 import {
+    FIT_EMPHASIS_STICKS,
     FIT_TEMPLATE_COLOR,
+    FIT_TEMPLATE_STICK_COLOR,
+    FIT_TEMPLATE_STICKS,
     FIT_UNMEASURED_COLOR,
     fitColorEntries,
     fitEmphasisResidues,
     fitHoverLine,
     fitResidueIndex,
     fitResidueKey,
+    fitPeptideRepParams,
 } from '../../../utils/templateFit';
 
 
@@ -46,6 +50,8 @@ const Viewer3DInner = ({
     // Per-residue fit (result_ref.template_fit) and whether to show it (view Both).
     templateFit = null,
     fitActive = false,
+    // Opacity of the conformer in the Both view (0-1), on top of the per-representation opacity.
+    peptideOpacity = 1,
 
     hoveredMonomer,
     hoveredMonomerLabel,
@@ -89,6 +95,13 @@ const Viewer3DInner = ({
     const fitIndex = useMemo(() => (showFit ? fitResidueIndex(templateFit) : new Map()), [showFit, templateFit]);
     const fitEmphasis = useMemo(() => (showFit ? fitEmphasisResidues(templateFit) : []), [showFit, templateFit]);
     const fitEmphasisSig = useMemo(() => fitEmphasis.map((r) => r.key).join(','), [fitEmphasis]);
+    const peptideAlpha = Number.isFinite(Number(peptideOpacity)) ? Math.min(1, Math.max(0, Number(peptideOpacity))) : 1;
+    const peptideRepParams = useMemo(
+        () => fitPeptideRepParams({
+            reps: enabledRepresentations, alphaByRep: representationAlphaByRep, peptideOpacity: peptideAlpha, showFit,
+        }),
+        [enabledRepresentations, representationAlphaByRep, peptideAlpha, showFit],
+    );
 
     const {
         structure,
@@ -106,7 +119,8 @@ const Viewer3DInner = ({
         colorThemeParams: fitThemeParams,
         colorThemeKey: fitKey,
         labelsEnabled,
-        representationAlphaByRep,
+        representationAlphaByRep: peptideRepParams.alphaByRep,
+        typeParamsByRep: peptideRepParams.typeParamsByRep,
         tagPrefix: 'main',
         lockCamera,
     });
@@ -804,9 +818,18 @@ const Viewer3DInner = ({
                 { tag: mappedRepTagCartoon },
             );
 
+            // Comparison with a fit: opaque dark sticks the thin conformer sticks do not hide;
+            // otherwise faint lines.
             await plugin.builders.structure.representation.addRepresentation(
                 comp,
-                { type: 'line', color: 'uniform', colorParams: mappedColorParams, typeParams: { alpha: Math.min(1, mappedAlpha * 0.85) } },
+                showFit
+                    ? {
+                        type: 'ball-and-stick',
+                        color: 'uniform',
+                        colorParams: { value: FIT_TEMPLATE_STICK_COLOR },
+                        typeParams: { ...FIT_TEMPLATE_STICKS, alpha: 1 },
+                    }
+                    : { type: 'line', color: 'uniform', colorParams: mappedColorParams, typeParams: { alpha: Math.min(1, mappedAlpha * 0.85) } },
                 { tag: mappedRepTagLine },
             );
         };
@@ -860,7 +883,7 @@ const Viewer3DInner = ({
                     type: 'ball-and-stick',
                     color: TEMPLATE_FIT_THEME,
                     colorParams: fitThemeParams,
-                    typeParams: { sizeFactor: 0.2 },
+                    typeParams: { ...FIT_EMPHASIS_STICKS, alpha: peptideAlpha },
                 },
                 { tag: `${tag}:rep` },
             );
@@ -870,7 +893,7 @@ const Viewer3DInner = ({
             console.warn('Mol* template fit emphasis failed:', e);
         });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pluginInitialized, pluginRef, structure, showFit, fitEmphasisSig, fitKey]);
+    }, [pluginInitialized, pluginRef, structure, showFit, fitEmphasisSig, fitKey, peptideAlpha]);
 
 
     const isDarkBackground = String(background).trim().toLowerCase() === 'dark';

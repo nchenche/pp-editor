@@ -5,7 +5,14 @@ import OpacityIcon from '@mui/icons-material/Opacity';
 import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
 
-import { TEMPLATE_OPACITY_MAX, TEMPLATE_OPACITY_MIN, clampTemplateOpacityPct } from '../../../utils/templateView';
+import {
+    PEPTIDE_OPACITY_MAX,
+    PEPTIDE_OPACITY_MIN,
+    TEMPLATE_OPACITY_MAX,
+    TEMPLATE_OPACITY_MIN,
+    clampPeptideOpacityPct,
+    clampTemplateOpacityPct,
+} from '../../../utils/templateView';
 
 const LABELS = { peptide: 'Peptide', both: 'Both', template: 'Template' };
 const HINTS = {
@@ -14,17 +21,51 @@ const HINTS = {
     template: 'Show the template only',
 };
 
+function OpacitySlider({ label, pct, min, max, onChange, testId }) {
+    return (
+        <>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>{label}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>{pct}%</Typography>
+            </Box>
+            <Slider
+                size="small"
+                value={pct}
+                min={min}
+                max={max}
+                step={5}
+                onChange={(_, v) => onChange(Array.isArray(v) ? v[0] : v)}
+                aria-label={`${label.toLowerCase()} slider`}
+                data-testid={testId}
+            />
+        </>
+    );
+}
+
+OpacitySlider.propTypes = {
+    label: PropTypes.string.isRequired,
+    pct: PropTypes.number.isRequired,
+    min: PropTypes.number.isRequired,
+    max: PropTypes.number.isRequired,
+    onChange: PropTypes.func.isRequired,
+    testId: PropTypes.string,
+};
+
 /**
- * 3D toolbar control for the template: Peptide / Both / Template, the template opacity and the
- * camera lock (no automatic camera move while comparing). Hidden when no mode is available.
+ * 3D toolbar control for the template: Peptide / Both / Template, the opacities (template; peptide
+ * in Both) and the camera lock (no automatic camera move while comparing). Hidden when no mode is
+ * available.
  */
 export default function TemplateViewControl({
-    mode, available, onModeChange, opacityPct, onOpacityChange, cameraLocked = false, onCameraLockedChange,
+    mode, available, onModeChange, opacityPct, onOpacityChange, peptideOpacityPct, onPeptideOpacityChange,
+    cameraLocked = false, onCameraLockedChange,
 }) {
     const [anchorEl, setAnchorEl] = useState(null);
     if (!available?.length) return null;
     const pct = clampTemplateOpacityPct(opacityPct);
+    const peptidePct = clampPeptideOpacityPct(peptideOpacityPct);
     const templateShown = mode !== 'peptide';
+    const peptideSlider = mode === 'both' && !!onPeptideOpacityChange;
 
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }} data-testid="template-view-control">
@@ -44,7 +85,7 @@ export default function TemplateViewControl({
                     </ToggleButton>
                 ))}
             </ToggleButtonGroup>
-            <Tooltip title={`Template opacity: ${pct}%`} arrow placement="top">
+            <Tooltip title={peptideSlider ? `Opacity: template ${pct}%, peptide ${peptidePct}%` : `Template opacity: ${pct}%`} arrow placement="top">
                 <span>
                     <IconButton
                         size="small"
@@ -85,19 +126,24 @@ export default function TemplateViewControl({
                 transformOrigin={{ vertical: 'top', horizontal: 'center' }}
             >
                 <Box sx={{ px: 2, pt: 1, pb: 0.5, width: 180 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>Template opacity</Typography>
-                        <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>{pct}%</Typography>
-                    </Box>
-                    <Slider
-                        size="small"
-                        value={pct}
+                    <OpacitySlider
+                        label="Template opacity"
+                        pct={pct}
                         min={TEMPLATE_OPACITY_MIN}
                         max={TEMPLATE_OPACITY_MAX}
-                        step={5}
-                        onChange={(_, v) => onOpacityChange(clampTemplateOpacityPct(Array.isArray(v) ? v[0] : v))}
-                        aria-label="template opacity slider"
+                        onChange={(v) => onOpacityChange(clampTemplateOpacityPct(v))}
+                        testId="template-opacity-slider"
                     />
+                    {peptideSlider ? (
+                        <OpacitySlider
+                            label="Peptide opacity"
+                            pct={peptidePct}
+                            min={PEPTIDE_OPACITY_MIN}
+                            max={PEPTIDE_OPACITY_MAX}
+                            onChange={(v) => onPeptideOpacityChange(clampPeptideOpacityPct(v))}
+                            testId="peptide-opacity-slider"
+                        />
+                    ) : null}
                 </Box>
             </Popover>
         </Box>
@@ -110,6 +156,8 @@ TemplateViewControl.propTypes = {
     onModeChange: PropTypes.func.isRequired,
     opacityPct: PropTypes.number,
     onOpacityChange: PropTypes.func.isRequired,
+    peptideOpacityPct: PropTypes.number,
+    onPeptideOpacityChange: PropTypes.func,
     cameraLocked: PropTypes.bool,
     onCameraLockedChange: PropTypes.func,
 };
