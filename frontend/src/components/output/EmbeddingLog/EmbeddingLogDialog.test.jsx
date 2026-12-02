@@ -5,6 +5,7 @@ import schema from '../../../../test/fixtures/embeddingOptionsSchema.json';
 import localLog from '../../../../test/fixtures/embedLogLocalRebuild.json';
 import noTemplateLog from '../../../../test/fixtures/embedLogNoTemplateTimeouts.json';
 import ssLog from '../../../../test/fixtures/embedLogSSIdeal.json';
+import fitJob from '../../../../test/fixtures/templateFit1YCR.json';
 import { causeGlossary } from '../../../utils/embedLog';
 import EmbeddingLogView from './EmbeddingLogView';
 import EmbeddingLogDialog from './EmbeddingLogDialog';
@@ -19,6 +20,22 @@ function jsonResponse(body, status = 200) {
 
 describe('EmbeddingLogView', () => {
     afterEach(() => cleanup());
+
+    it('renders the template fit section of a template job (1YCR)', () => {
+        render(<EmbeddingLogView log={fitJob.embed_log} glossary={glossary} />);
+        const block = screen.getByTestId('embed-log-template-fit');
+        expect(block).toHaveTextContent('Backbone RMSD 0.20 Å (max 0.30 Å, 12 atoms) · side chain 0.64 Å (max 1.25 Å, 15 atoms)');
+        expect(within(block).getByTestId('embed-log-fit-bin-fair')).toHaveTextContent('0.5–1.5 Å: 1');
+        const rows = within(block).getAllByTestId('embed-log-fit-residue');
+        expect(rows[0]).toHaveTextContent('F3');
+        expect(rows[0]).toHaveTextContent('CZ 1.25 Å');
+        expect(rows[0]).toHaveTextContent('rebuild_sidechain');
+    });
+
+    it('has no template fit section without a fit entry', () => {
+        render(<EmbeddingLogView log={ssLog} glossary={glossary} />);
+        expect(screen.queryByTestId('embed-log-template-fit')).toBeNull();
+    });
 
     it('renders a local-rebuild log: summary, hint, calls, fragments, validation and notices', () => {
         render(<EmbeddingLogView log={localLog} glossary={glossary} />);

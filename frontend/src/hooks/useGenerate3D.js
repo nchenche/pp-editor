@@ -4,6 +4,7 @@ import { API_BASE_URL, DB_NAME } from '../config';
 import { apiFetch } from '../utils/api';
 import { useSessionId } from './useSessionId';
 import { useConformerJob } from './useConformerJob';
+import { readTemplateFit } from '../utils/templateFit';
 
 function toErrorMessage(value) {
     if (!value) return '';
@@ -85,6 +86,12 @@ export function useGenerate3D(baseUrlOverride) {
         const q = resultRef?.ss_quality;
         return q && typeof q === 'object' ? q : null;
     }, [jobState, resultRef]);
+
+    // Per-residue fit on the template of the current successful job (result_ref.template_fit).
+    const templateFit = useMemo(
+        () => (jobState === 'success' ? readTemplateFit(resultRef) : null),
+        [jobState, resultRef],
+    );
 
     useLayoutEffect(() => {
         if (!jobDerivedResult) return;
@@ -310,6 +317,7 @@ export function useGenerate3D(baseUrlOverride) {
         jobId,
         templateWarnings,
         ssQuality,
+        templateFit,
         jobState,
         progress,
         progressMessage,

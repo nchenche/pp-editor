@@ -20,6 +20,10 @@ import EmbeddingOptionsDialog from './EmbeddingOptions/EmbeddingOptionsDialog';
 import EmbeddingLogDialog from '../output/EmbeddingLog/EmbeddingLogDialog';
 import SSQualityButton from '../output/EmbeddingLog/SSQualityButton';
 import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
+import { getViewerPlaceholder } from '../../utils/viewerPlaceholder';
+import { TEMPLATE_VIEW_STORAGE_KEY, clampTemplateOpacityPct, readStoredTemplateView, resolveTemplateView } from '../../utils/templateView';
+import TemplateViewControl from './Viewer3D/TemplateViewControl';
+import TemplateFitSummary from './Viewer3D/TemplateFitSummary';
 import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
 import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
 import { buildEmbeddingOptionsPayload, buildMappingReportOptions, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
@@ -88,8 +92,8 @@ const MOLSTAR_REP_OPACITY_STORAGE_KEY = 'pp-editor:molstar-representation-opacit
 const MOLSTAR_COLOR_BY_STORAGE_KEY = 'pp-editor:molstar-color-by:v1';
 const MOLSTAR_LABELS_STORAGE_KEY = 'pp-editor:molstar-labels:v1';
 
-const MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY = 'pp-editor:molstar-template-overlay:v1';
 const MOLSTAR_TEMPLATE_OPACITY_STORAGE_KEY = 'pp-editor:molstar-template-opacity:v1';
+const MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY = 'pp-editor:molstar-template-other-chains:v1';
 const AUTO_SYNC_3D_STORAGE_KEY = 'pp-editor:auto-sync-3d:v1';
 const ACTIVE_3D_PANEL_STORAGE_KEY = 'pp-editor:active-3d-panel:v1';
 const CONSTRAINT_MODE_STORAGE_KEY = 'pp-editor:constraints-mode:v1';
@@ -136,6 +140,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         isCanceling: isCancelingConformerJob,
         templateWarnings: conformerTemplateWarnings,
         ssQuality: conformerSSQuality,
+        templateFit: conformerTemplateFit,
     } = useGenerate3D(API_BASE_URL);
 
     const sessionId = useSessionId();
@@ -348,28 +353,38 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         }
     });
 
-    // null => auto (follow anyScaffoldEnabled). boolean => user override.
-    const [templateOverlayEnabledRaw, setTemplateOverlayEnabledRaw] = useState(() => {
+    // Template view (Peptide / Both / Template, toolbar control). null => automatic (Both once a
+    // conformer exists). Migrates the old "Template overlay" switch (off -> Peptide).
+    const [templateViewMode, setTemplateViewMode] = useState(() => {
         try {
-            const raw = window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY);
-            if (raw == null) return null;
-            const v = String(raw).trim().toLowerCase();
-            if (v === 'true') return true;
-            if (v === 'false') return false;
-            return null;
+            return readStoredTemplateView(window?.localStorage);
         } catch {
             return null;
         }
     });
 
+    // Setup view: draw the template chains that are not chosen (faint). Off by default.
+    const [templateShowOtherChains, setTemplateShowOtherChains] = useState(() => {
+        try {
+            return window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY, String(!!templateShowOtherChains));
+        } catch {
+            // ignore
+        }
+    }, [templateShowOtherChains]);
+
     const [templateOverlayOpacityPct, setTemplateOverlayOpacityPct] = useState(() => {
         try {
-            const raw = window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OPACITY_STORAGE_KEY);
-            const n = Number(raw);
-            if (!Number.isFinite(n)) return 25;
-            return Math.min(60, Math.max(5, Math.round(n)));
+            return clampTemplateOpacityPct(window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OPACITY_STORAGE_KEY));
         } catch {
-            return 25;
+            return clampTemplateOpacityPct(null);
         }
     });
 
@@ -432,15 +447,15 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
     useEffect(() => {
         try {
-            if (templateOverlayEnabledRaw == null) {
-                window?.localStorage?.removeItem?.(MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY);
+            if (templateViewMode == null) {
+                window?.localStorage?.removeItem?.(TEMPLATE_VIEW_STORAGE_KEY);
             } else {
-                window?.localStorage?.setItem(MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY, String(!!templateOverlayEnabledRaw));
+                window?.localStorage?.setItem(TEMPLATE_VIEW_STORAGE_KEY, templateViewMode);
             }
         } catch {
             // ignore
         }
-    }, [templateOverlayEnabledRaw]);
+    }, [templateViewMode]);
 
     useEffect(() => {
         try {
@@ -949,6 +964,28 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
     const isTemplateMode = constraintMode === 'template';
     const effectiveAnyScaffoldEnabled = isTemplateMode && anyScaffoldEnabled;
+    // What the 3D viewer draws (template mode, template loaded, Peptide / Both / Template).
+    const templateView = resolveTemplateView({
+        mode: templateViewMode,
+        hasTemplate: !!scaffoldTemplate,
+        isTemplateMode,
+        hasConformer: !!structurePDB,
+    });
+    const templateOverlayShown = templateView.showTemplate;
+    // The template stays loaded in template mode; the view mode only hides it (no camera move).
+    const templateActive = isTemplateMode && !!scaffoldTemplate;
+    // Fit display (step 5): Both view with a conformer on the template.
+    const templateFitShown = templateView.mode === 'both' && templateView.available.length > 1;
+
+    // A template job that just finished shows the conformer on the template (decision Q3).
+    const prevConformerJobStateRef = useRef(conformerJobState);
+    useEffect(() => {
+        const prev = prevConformerJobStateRef.current;
+        prevConformerJobStateRef.current = conformerJobState;
+        if (conformerJobState === 'success' && (prev === 'queued' || prev === 'running') && isTemplateMode) {
+            setTemplateViewMode('both');
+        }
+    }, [conformerJobState, isTemplateMode]);
     const [templateOverlapOpen, setTemplateOverlapOpen] = useState(false);
 
     // Pre-flight template mapping check (same report the conformer job applies). The 3D options go
@@ -1786,6 +1823,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [displayChainCount, constraintMode]);
 
+    const viewerPlaceholder = getViewerPlaceholder({
+        loading: structureLoading,
+        hasStructure: !!structurePDB,
+        hasError: !!generate3DError,
+        jobCanceled: conformerJobState === 'canceled',
+        hadStructure: hasEverHadStructureRef.current,
+        templateShown: templateOverlayShown,
+    });
 
     return (
         <Box
@@ -2766,6 +2811,25 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
                                     {/* Secondary-structure report of the displayed conformer (dropped segments, failed checks) */}
                                     <SSQualityButton quality={conformerSSQuality} onClick={() => setEmbeddingLogOpen(true)} />
+
+                                    {/* Template view: Peptide / Both / Template + template opacity */}
+                                    <TemplateViewControl
+                                        mode={templateView.mode}
+                                        available={templateView.available}
+                                        onModeChange={setTemplateViewMode}
+                                        opacityPct={templateOverlayOpacityPct}
+                                        onOpacityChange={setTemplateOverlayOpacityPct}
+                                        cameraLocked={lockCamera}
+                                        onCameraLockedChange={setLockCamera}
+                                    />
+                                    {templateFitShown ? (
+                                        <TemplateFitSummary
+                                            fit={conformerTemplateFit}
+                                            onFocusResidue={(pdb) => viewer3DRef.current?.focusResidue?.({
+                                                target: 'main', chainId: pdb?.chain, seqId: pdb?.resnum, icode: pdb?.icode, auth: true,
+                                            })}
+                                        />
+                                    ) : null}
                                 </Box>
 
                                 {/* <Divider orientation="vertical" flexItem sx={{ height: 24, alignSelf: 'center', mx: 0.5 }} /> */}
@@ -3041,9 +3105,33 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                             )}
                                         </Box>
                                     )}
-                                    {!structureLoading && !structurePDB && !generate3DError && (
-                                        conformerJobState !== 'canceled' || !hasEverHadStructureRef.current
-                                    ) && (
+                                    {viewerPlaceholder === 'caption' && (
+                                        <Box
+                                            sx={{
+                                                position: 'absolute',
+                                                top: 8,
+                                                left: 0,
+                                                width: '100%',
+                                                zIndex: 1,
+                                                pointerEvents: 'none',
+                                                textAlign: 'center',
+                                                px: 2,
+                                            }}
+                                        >
+                                            <Typography
+                                                variant="body2"
+                                                sx={{
+                                                    color: molstarBackground === 'dark'
+                                                        ? 'rgba(255,255,255,0.5)'
+                                                        : theme.palette.text.secondary,
+                                                    fontSize: '0.82rem',
+                                                }}
+                                            >
+                                                Template shown. Click <strong>Generate 3D</strong> to build the conformer on it.
+                                            </Typography>
+                                        </Box>
+                                    )}
+                                    {viewerPlaceholder === 'blocking' && (
                                         <Box
                                             sx={{
                                                 position: 'absolute',
@@ -3095,17 +3183,15 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         depictionData={depictionData}
                                         rowMonomerLists={rowMonomerLists}
                                         templateKey={scaffoldTemplate?.id ?? null}
-                                        templatePdbRawData={(() => {
-                                            const effective = isTemplateMode && (templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw);
-                                            if (!effective) return null;
-                                            return scaffoldTemplate?.text || null;
-                                        })()}
-                                        templateVisible={(() => {
-                                            const effective = isTemplateMode && (templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw);
-                                            return effective && !!scaffoldTemplate;
-                                        })()}
+                                        templatePdbRawData={templateActive ? (scaffoldTemplate?.text || null) : null}
+                                        templateVisible={templateActive}
+                                        templateHidden={!templateView.showTemplate}
+                                        templateFit={conformerTemplateFit}
+                                        fitActive={templateFitShown}
                                         templateOpacity={Math.min(1, Math.max(0, (Number(templateOverlayOpacityPct) || 0) / 100))}
                                         templateMappings={isTemplateMode ? scaffoldMappings : []}
+                                        showOtherChains={templateShowOtherChains}
+                                        mainVisible={templateView.showPeptide}
                                         handleMonomerHover={handleMonomerHover}
                                         defaultRepresentation={DEFAULT_3D_REPRESENTATION}
                                         defaultColorScheme={molstarColorBy}
@@ -3416,62 +3502,23 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                                     ) : null}
 
                                                     <Box>
-                                                        {/* Keep overlay controls on top */}
                                                         <Box
                                                             sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 28 }}
                                                         >
-                                                            <Typography variant="body2" sx={{ fontSize: 12 }}>
-                                                                Template overlay
-                                                            </Typography>
+                                                            <Tooltip title="Also draw the template chains that are not chosen (faint)." placement="left">
+                                                                <Typography variant="body2" sx={{ fontSize: 12 }}>
+                                                                    Show other chains
+                                                                </Typography>
+                                                            </Tooltip>
                                                             <Switch
                                                                 size="small"
-                                                                checked={(templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw)}
-                                                                onChange={(e) => {
-                                                                    setTemplateOverlayEnabledRaw(!!e.target.checked);
-                                                                }}
-                                                                disabled={!scaffoldTemplate}
-                                                                inputProps={{ 'aria-label': 'toggle template overlay' }}
+                                                                checked={!!templateShowOtherChains}
+                                                                onChange={(e) => setTemplateShowOtherChains(!!e.target.checked)}
+                                                                disabled={!scaffoldTemplate || !templateOverlayShown}
+                                                                inputProps={{ 'aria-label': 'show other template chains' }}
                                                             />
                                                         </Box>
 
-                                                        <Box sx={{ px: 0.5, pr: 1.5, mt: 0.25, mb: 1 }}>
-                                                            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                                                                <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>
-                                                                    Opacity
-                                                                </Typography>
-                                                                <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>
-                                                                    {templateOverlayOpacityPct}%
-                                                                </Typography>
-                                                            </Box>
-                                                            <Slider
-                                                                size="small"
-                                                                value={templateOverlayOpacityPct}
-                                                                min={5}
-                                                                max={60}
-                                                                step={5}
-                                                                sx={{ width: 'calc(100% - 12px)', mx: 0.75 }}
-                                                                onChange={(_, v) => {
-                                                                    const next = Array.isArray(v) ? v[0] : v;
-                                                                    const pct = Math.min(60, Math.max(5, Number(next) || 25));
-                                                                    setTemplateOverlayOpacityPct(pct);
-                                                                }}
-                                                                disabled={!scaffoldTemplate}
-                                                                aria-label="template opacity"
-                                                            />
-                                                        </Box>
-
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 28 }}>
-                                                            <Typography variant="body2" sx={{ fontSize: 12 }}>
-                                                                Lock camera
-                                                            </Typography>
-                                                            <Switch
-                                                                size="small"
-                                                                checked={lockCamera}
-                                                                onChange={(e) => setLockCamera(e.target.checked)}
-                                                                disabled={!scaffoldTemplate}
-                                                                inputProps={{ 'aria-label': 'toggle camera lock' }}
-                                                            />
-                                                        </Box>
 
                                                         <Divider sx={{ my: 0.75 }} />
 

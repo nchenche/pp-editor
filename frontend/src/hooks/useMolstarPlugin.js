@@ -3,6 +3,7 @@ import { PluginContext } from 'molstar/lib/mol-plugin/context';
 import { DefaultPluginSpec } from 'molstar/lib/mol-plugin/spec';
 import { PluginConfig } from 'molstar/lib/mol-plugin/config';
 import { Color } from 'molstar/lib/mol-util/color';
+import { registerTemplateFitTheme } from '../components/peptide-editor/Viewer3D/molstar/templateFitColorTheme';
 
 function normalizeBackgroundColor(value) {
     if (value == null) return null;
@@ -46,6 +47,7 @@ export function useMolstarPlugin(options = {}) {
 
                 const plugin = new PluginContext(spec);
                 await plugin.init();
+                registerTemplateFitTheme(plugin);
 
                 const initViewer = plugin.initViewer(canvasRef.current, containerRef.current);
                 if (!initViewer) {
