@@ -20,6 +20,7 @@ import EmbeddingOptionsDialog from './EmbeddingOptions/EmbeddingOptionsDialog';
 import EmbeddingLogDialog from '../output/EmbeddingLog/EmbeddingLogDialog';
 import SSQualityButton from '../output/EmbeddingLog/SSQualityButton';
 import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
+import { getViewerPlaceholder } from '../../utils/viewerPlaceholder';
 import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
 import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
 import { buildEmbeddingOptionsPayload, buildMappingReportOptions, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
@@ -949,6 +950,10 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
     const isTemplateMode = constraintMode === 'template';
     const effectiveAnyScaffoldEnabled = isTemplateMode && anyScaffoldEnabled;
+    // The template is drawn in the 3D viewer (template mode, overlay on, template loaded).
+    const templateOverlayShown = isTemplateMode
+        && !!scaffoldTemplate
+        && (templateOverlayEnabledRaw == null ? true : !!templateOverlayEnabledRaw);
     const [templateOverlapOpen, setTemplateOverlapOpen] = useState(false);
 
     // Pre-flight template mapping check (same report the conformer job applies). The 3D options go
@@ -1786,6 +1791,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [displayChainCount, constraintMode]);
 
+    const viewerPlaceholder = getViewerPlaceholder({
+        loading: structureLoading,
+        hasStructure: !!structurePDB,
+        hasError: !!generate3DError,
+        jobCanceled: conformerJobState === 'canceled',
+        hadStructure: hasEverHadStructureRef.current,
+        templateShown: templateOverlayShown,
+    });
 
     return (
         <Box
@@ -3041,9 +3054,33 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                             )}
                                         </Box>
                                     )}
-                                    {!structureLoading && !structurePDB && !generate3DError && (
-                                        conformerJobState !== 'canceled' || !hasEverHadStructureRef.current
-                                    ) && (
+                                    {viewerPlaceholder === 'caption' && (
+                                        <Box
+                                            sx={{
+                                                position: 'absolute',
+                                                top: 8,
+                                                left: 0,
+                                                width: '100%',
+                                                zIndex: 1,
+                                                pointerEvents: 'none',
+                                                textAlign: 'center',
+                                                px: 2,
+                                            }}
+                                        >
+                                            <Typography
+                                                variant="body2"
+                                                sx={{
+                                                    color: molstarBackground === 'dark'
+                                                        ? 'rgba(255,255,255,0.5)'
+                                                        : theme.palette.text.secondary,
+                                                    fontSize: '0.82rem',
+                                                }}
+                                            >
+                                                Template shown. Click <strong>Generate 3D</strong> to build the conformer on it.
+                                            </Typography>
+                                        </Box>
+                                    )}
+                                    {viewerPlaceholder === 'blocking' && (
                                         <Box
                                             sx={{
                                                 position: 'absolute',
@@ -3095,15 +3132,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         depictionData={depictionData}
                                         rowMonomerLists={rowMonomerLists}
                                         templateKey={scaffoldTemplate?.id ?? null}
-                                        templatePdbRawData={(() => {
-                                            const effective = isTemplateMode && (templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw);
-                                            if (!effective) return null;
-                                            return scaffoldTemplate?.text || null;
-                                        })()}
-                                        templateVisible={(() => {
-                                            const effective = isTemplateMode && (templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw);
-                                            return effective && !!scaffoldTemplate;
-                                        })()}
+                                        templatePdbRawData={templateOverlayShown ? (scaffoldTemplate?.text || null) : null}
+                                        templateVisible={templateOverlayShown}
                                         templateOpacity={Math.min(1, Math.max(0, (Number(templateOverlayOpacityPct) || 0) / 100))}
                                         templateMappings={isTemplateMode ? scaffoldMappings : []}
                                         handleMonomerHover={handleMonomerHover}

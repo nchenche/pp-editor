@@ -8,7 +8,7 @@ import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/st
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 import { StateSelection } from 'molstar/lib/mol-state/state/selection';
 import { Script } from 'molstar/lib/mol-script/script';
-import { StructureSelection } from 'molstar/lib/mol-model/structure';
+import { Structure, StructureSelection } from 'molstar/lib/mol-model/structure';
 import { StructureElement, StructureProperties, Bond } from 'molstar/lib/mol-model/structure';
 import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/templateResidues';
 
@@ -403,6 +403,20 @@ const Viewer3DInner = ({
         lastTemplateKeyRef.current = key;
         loadTemplateFromRawData(templatePdbRawData, 'pdb');
     }, [pluginInitialized, templateKey, templatePdbRawData, loadTemplateFromRawData, clearTemplateStructure]);
+
+    // When the template is the only structure (no conformer yet), point the camera at it.
+    const hasMainSource = !!(pdbId || pdbFile || blobFile || pdbURL || pdbRawData);
+    useEffect(() => {
+        if (!pluginInitialized || hasMainSource || !templateVisible || lockCamera) return;
+        const data = templateStructure?.cell?.obj?.data;
+        const plugin = pluginRef.current;
+        if (!data || !plugin) return;
+        try {
+            plugin.managers.camera.focusLoci(Structure.toStructureElementLoci(data), { extraRadius: 2 });
+        } catch {
+            // ignore
+        }
+    }, [pluginInitialized, pluginRef, hasMainSource, templateVisible, templateStructure, lockCamera]);
 
     const templateMappedSig = useMemo(() => {
         const arr = Array.isArray(templateMappings) ? templateMappings : [];
