@@ -32,13 +32,25 @@ svg g.group-molecule.selected rect {
     stroke: rgba(0, 0, 0, 0.781);
     stroke-width: 10px;
     stroke-linecap: round;
-    stroke-opacity: 0;
+    fill: none;
+    /* Keep this barely non-zero so it's reliably hit-testable across browsers. */
+    stroke-opacity: 0.001;
     pointer-events: stroke;
     transition: stroke-opacity 0.2s;
 }
 
+/* Make visible bond strokes feel clickable too (the highlight path can be below them). */
+.group-bond path.selectable {
+    cursor: pointer;
+}
+
 
 .group-bond:hover .bond-highlight-path.selectable {
+    stroke-opacity: 0.35;
+}
+
+/* If the highlight path itself is the hit target, highlight on direct hover too. */
+.bond-highlight-path.selectable:hover {
     stroke-opacity: 0.35;
 }
 
@@ -64,72 +76,3 @@ svg g.group-molecule.selected rect {
     clear: both;
     display: table;
 }
-
-/* N-terminal indicator (for elements with is-n-ter) */
-.nter-circle {
-    /* replicates .is-n-ter::before */
-    content: "";
-    position: absolute;
-    left: -12px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 6px;
-    height: 6px;
-    background-color: #374151; /* Tailwind gray-800 */
-    border-radius: 50%;
-  }
-  
-  .nter-line {
-    /* replicates .is-n-ter::after */
-    content: "";
-    position: absolute;
-    left: -6px;
-    top: 50%;
-    width: 6px;
-    height: 1.5px;
-    background-color: #374151;
-  }
-  
-  /* C-terminal indicator (for elements with is-c-ter) */
-  .cter-circle {
-    position: absolute;
-    right: -12px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 6px;
-    height: 6px;
-    background-color: #374151;
-    border-radius: 50%;
-  }
-  
-  .cter-line {
-    position: absolute;
-    right: -6px;
-    top: 50%;
-    width: 6px;
-    height: 1.7px;
-    background-color: #374151;
-  }
-  
-  /* R3 indicator (for elements with has-r3) */
-  .r3-circle {
-    position: absolute;
-    top: -35%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 6px;
-    height: 6px;
-    background-color: #374151;
-    border-radius: 50%;
-  }
-  
-  .r3-line {
-    position: absolute;
-    top: calc(-35% + 3px);
-    left: 50%;
-    transform: translateX(-50%);
-    width: 1.3px;
-    height: 6px;
-    background-color: #374151;
-  }
-  

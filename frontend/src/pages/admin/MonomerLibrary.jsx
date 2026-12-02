@@ -6,11 +6,12 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useGetData } from '../../hooks/Fetchers'
 import { Toggle } from '../../components/ui/Switch'
 import { RangeSlider } from '../../components/ui/Slider';
-
+import { API_BASE_URL, DB_NAME } from '../../config';
 
 import { log, initializeRangeFilter } from '../../utils/dev'
 import './styles.css'
 
+import { Box } from '@mui/material';
 
 const MonomerItem = ({ image, name, symbol }) => {
     return (
@@ -155,7 +156,7 @@ const ListMonomerLibrary = ({ monomers }) => {
 
 
 export const MonomerLibraryContainer = () => {
-    const { data, isLoading, error } = useGetData('http://0.0.0.0:5000/api/db/monomers/images');
+    const { data, isLoading, error } = useGetData(`${API_BASE_URL}/api/db/monomers?db_name=${encodeURIComponent(DB_NAME)}&include_images=true`);
     const dataRef = useRef(null);
 
     const limitRangeMolWeight = useMemo(() => ({}), []);
@@ -188,7 +189,6 @@ export const MonomerLibraryContainer = () => {
             initializeRangeFilter(data, 'NumHDonors', setFilters, limitRangeHBD);
             initializeRangeFilter(data, 'MolLogP', setFilters, limitRangeMolLogP);
 
-            console.log('data', data.min_max_values);
             setFilteredMonomers(dataRef.current);  // Initialize filteredMonomers with fetched data
         }
     }, [data, isLoading, error]);
@@ -269,9 +269,29 @@ export const MonomerLibraryContainer = () => {
     if (!data) return null;
 
     return (
-        <div className="flex m-4 gap-x-2">
-            {/* Left filter sidebar (static placeholders) */}
-            <aside className="w-80 bg-gray-100 p-8 border">
+        <Box
+            sx={{
+                m: 2,
+                height: '100%',
+                minHeight: 0,
+                display: 'flex',
+                gap: 2,
+            }}
+        >
+            {/* Fixed filter sidebar */}
+            <Box
+                component="aside"
+                sx={{
+                    width: 280,
+                    flexShrink: 0,
+                    bgcolor: 'grey.100',
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                    p: 2,
+                    overflow: 'auto', // allow sidebar itself to scroll if it becomes taller than viewport
+                }}
+            >
                 <FilterMonomerPanel
                     search={filters.search}
                     handleFilterChange={handleFilterChange}
@@ -288,20 +308,47 @@ export const MonomerLibraryContainer = () => {
                     rangeMolLogP={filters.rangeMolLogP}
                     limitRangeMolLogP={limitRangeMolLogP}
                 />
-            </aside>
+            </Box>
 
-            {/* Main content area */}
-            <main className="flex-1 p-6 border-2">
+            {/* Main content: header + scrollable list */}
+            <Box
+                component="main"
+                sx={{
+                    flex: 1,
+                    minHeight: 0,
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                    p: 2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                }}
+            >
                 {isLoading ? (
-                    <div className="flex justify-center items-center h-full">
+                    <Box
+                        sx={{
+                            flex: 1,
+                            minHeight: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                    >
                         <div className="loader">Loading...</div>
-                    </div>
+                    </Box>
                 ) : (
-                    <ListMonomerLibrary monomers={filteredMonomers} />
+                    <Box
+                        sx={{
+                            flex: 1,
+                            minHeight: 0,
+                            overflowY: 'auto', // only ListMonomerLibrary scrolls
+                        }}
+                    >
+                        <ListMonomerLibrary monomers={filteredMonomers} />
+                    </Box>
                 )}
-            </main>
-
-        </div>
+            </Box>
+        </Box>
     );
 };
 

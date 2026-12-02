@@ -5,10 +5,21 @@ import { useEffect, useRef, useState } from 'react';
 import { useFetchData } from '../../../hooks/Fetchers'
 import { useFetchMolecule } from '../../../hooks/Fetchers'
 
+import { API_URL } from '../../../config';
+
+import { Box, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from '@mui/material';
+import ZoomInIcon from '@mui/icons-material/ZoomIn';
+import ZoomOutIcon from '@mui/icons-material/ZoomOut';
+import CloseIcon from '@mui/icons-material/Close';
+import usePanZoom from '../../../hooks/usePanZoom';
 
 
 // MolDisplayer.js
 import PropTypes from 'prop-types';
+import { computePreferredSizeFromSmiles as computePreferredSizeFromSmilesImpl } from '../../../utils/moleculeRendering';
+
+// Keep the existing named export for backwards compatibility with admin steps.
+export const computePreferredSizeFromSmiles = computePreferredSizeFromSmilesImpl;
 
 
 
@@ -21,9 +32,11 @@ export const MoleculeDisplay = ({
     selectableBonds = false,
     selectableMolecules = false,
     selectedFragment = -1,
+    enablePanZoom = true,
 }) => {
 
     const svgContainer = useRef(null);
+    const panZoomApi = useRef(null);
 
     // Utility functions to add/remove class names
     const addClassName = (targetSelector, newClassName) => {
@@ -58,10 +71,13 @@ export const MoleculeDisplay = ({
     // Make bonds selectable
     useEffect(() => {
         if (!svgContainer.current || !selectableBonds) return;
-        addClassName('.bond-highlight-path', 'selectable');
+        // Make both the (often invisible) highlight overlay and the visible bond paths clickable/hoverable.
+        // Some SVG generators place the highlight path below the bond strokes, so the visible bond path
+        // becomes the hit target; ensure it still gets a pointer cursor and click handler.
+        addClassName('g.group-bond path', 'selectable');
 
         return () => {
-            removeClassName('.bond-highlight-path', 'selectable');
+            removeClassName('g.group-bond path', 'selectable');
         };
     }, [selectableBonds, data]);
 
@@ -106,42 +122,69 @@ export const MoleculeDisplay = ({
         };
     }, [selectedFragment, data]);
 
+    usePanZoom(svgContainer, enablePanZoom ? [data?.data] : [], enablePanZoom ? panZoomApi : undefined);
+
     // if (isLoading) {
     //     return <p>Loading...</p>;
     // }
 
-    if (error && selectedBonds.length == 0) {
-        return (
-            <div>
-                <div className="w-80 h-80 border mx-auto mt-2 bg-white">
-                </div>
-                <p className="text-red-500 text-xs mt-2">No bonds selected</p>
-            </div>
-
-        )
-    } else if (error) {
-        return (
-            <div>
-            <div className="w-80 h-80 border mx-auto mt-2 bg-white">
-            </div>
-            <p className="text-red-500 text-xs mt-2">{error}</p>
-        </div>  
-        )
-    }
+    const errorMessage = error ? String(error) : '';
 
     return (
-        <div>
-            <div className="w-80 h-80 border mx-auto mt-2 bg-white">
+        <Box
+            sx={{
+                position: 'relative',
+                width: '100%',
+                height: '100%',
+                overflow: 'hidden',
+                bgcolor: 'background.paper',
+                border: 1,
+                borderColor: 'divider',
+                borderRadius: 1,
+            }}
+        >
+            {isLoading ? (
+                <Box
+                    sx={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        bgcolor: 'rgba(255,255,255,0.6)',
+                        zIndex: 2,
+                        pointerEvents: 'none',
+                    }}
+                >
+                    <CircularProgress size={28} />
+                </Box>
+            ) : null}
 
-                {data?.data && (
-                    <div
-                        ref={svgContainer}
-                        className="w-full h-full overflow-hidden"
-                        dangerouslySetInnerHTML={{ __html: data.data }} // Inject SVG into the DOM
-                    />
-                )}
-            </div>
-        </div>
+            {errorMessage ? (
+                <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2 }}>
+                    <Typography variant="body2" color="error" sx={{ textAlign: 'center' }}>
+                        {errorMessage}
+                    </Typography>
+                </Box>
+            ) : data?.data ? (
+                <Box
+                    ref={svgContainer}
+                    sx={{
+                        width: '100%',
+                        height: '100%',
+                        overflow: 'hidden',
+                        '& svg': { width: '100%', height: '100%', display: 'block' },
+                    }}
+                    dangerouslySetInnerHTML={{ __html: data.data }}
+                />
+            ) : (
+                <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2 }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>
+                        No molecule to display
+                    </Typography>
+                </Box>
+            )}
+        </Box>
     );
 };
 
@@ -163,27 +206,191 @@ export const MoleculeDisplayContainer = ({
     smiles,
     selectedBonds = [],
     queryParams = {},
+    onStatusChange = null,
     onBondClick = null,
     selectableBonds = false,
     selectableMolecules = false,
     selectedFragment = -1,
-}) => {
-    const { data, isLoading, error } = useFetchMolecule(smiles, queryParams);
+    enablePanZoom = true,
 
-    if (!smiles) return null;
+    // Layout
+    defaultSize = 360,
+    reserveSpaceWhenEmpty = true,
+}) => {
+
+    const isEmptySmiles =
+        smiles == null ||
+        (typeof smiles === 'string' && smiles.trim().length === 0) ||
+        (Array.isArray(smiles) && smiles.length === 0);
+
+    // Layout sizing: keep the container square and responsive.
+    // Do not size the container based on the SVG request width/height.
+    const layoutSize = Math.max(260, Number(defaultSize) || 360);
+
+    const { data, isLoading, error } = useFetchMolecule(isEmptySmiles ? null : smiles, queryParams);
+
+    const lastStatusRef = useRef({ isLoading: null, error: null, isEmptySmiles: null });
+    useEffect(() => {
+        if (typeof onStatusChange !== 'function') return;
+        const next = {
+            isLoading: Boolean(!isEmptySmiles && isLoading),
+            error: !isEmptySmiles ? (error || null) : null,
+            isEmptySmiles: Boolean(isEmptySmiles),
+        };
+        const prev = lastStatusRef.current;
+        const changed =
+            prev.isLoading !== next.isLoading ||
+            prev.error !== next.error ||
+            prev.isEmptySmiles !== next.isEmptySmiles;
+
+        if (changed) {
+            lastStatusRef.current = next;
+            onStatusChange(next);
+        }
+    }, [onStatusChange, isLoading, error, isEmptySmiles]);
+
+    const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+
+    if (isEmptySmiles && !reserveSpaceWhenEmpty) {
+        return null;
+    }
 
     return (
-        <MoleculeDisplay
-            data={data}
-            isLoading={isLoading}
-            error={error}
-            selectedBonds={selectedBonds}
-            onBondClick={onBondClick}
-            selectableBonds={selectableBonds}
-            selectableMolecules={selectableMolecules}
-            selectedFragment={selectedFragment}
-        />
+        <Box sx={{ position: 'relative', width: '100%', maxWidth: { xs: '100%', sm: layoutSize }, mx: 'auto' }}>
+            <Box sx={{ position: 'absolute', top: 8, right: 8, zIndex: 3, display: 'flex', gap: 1 }}>
+                <Tooltip title="Enlarge view">
+                    <span>
+                        <IconButton
+                            size="small"
+                            onClick={() => setIsPreviewOpen(true)}
+                            disabled={isEmptySmiles}
+                            sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}
+                        >
+                            <ZoomInIcon fontSize="small" />
+                        </IconButton>
+                    </span>
+                </Tooltip>
+            </Box>
+
+            <Box
+                sx={{
+                    width: '100%',
+                    aspectRatio: '1 / 1',
+                }}
+            >
+                <MoleculeDisplay
+                    data={isEmptySmiles ? null : data}
+                    isLoading={isEmptySmiles ? false : isLoading}
+                    error={isEmptySmiles ? null : error}
+                    selectedBonds={selectedBonds}
+                    onBondClick={onBondClick}
+                    selectableBonds={selectableBonds}
+                    selectableMolecules={selectableMolecules}
+                    selectedFragment={selectedFragment}
+                    enablePanZoom={enablePanZoom}
+                />
+            </Box>
+
+            {isPreviewOpen ? (
+                <EnlargedMoleculePreviewDialog
+                    open={isPreviewOpen}
+                    onClose={() => setIsPreviewOpen(false)}
+                    smiles={smiles}
+                    queryParams={queryParams}
+                    selectedBonds={selectedBonds}
+                    onBondClick={onBondClick}
+                    selectableBonds={selectableBonds}
+                    selectableMolecules={selectableMolecules}
+                    selectedFragment={selectedFragment}
+                    enablePanZoom={enablePanZoom}
+                />
+            ) : null}
+        </Box>
     );
+};
+
+
+const EnlargedMoleculePreviewDialog = ({
+    open,
+    onClose,
+    smiles,
+    queryParams,
+    selectedBonds,
+    onBondClick,
+    selectableBonds,
+    selectableMolecules,
+    selectedFragment,
+    enablePanZoom,
+}) => {
+    const isEmptySmiles =
+        smiles == null ||
+        (typeof smiles === 'string' && smiles.trim().length === 0) ||
+        (Array.isArray(smiles) && smiles.length === 0);
+
+    const preferredSize = computePreferredSizeFromSmiles(typeof smiles === 'string' ? smiles : '');
+    const previewSize = Math.min(1600, Math.max(900, Math.round(preferredSize * 1.8)));
+
+    const { data, isLoading, error } = useFetchMolecule((open && !isEmptySmiles) ? smiles : null, queryParams);
+
+    return (
+        <Dialog open={open} onClose={onClose} fullWidth maxWidth="lg">
+            <DialogTitle sx={{ pr: 6 }}>
+                Enlarged view
+                <IconButton
+                    aria-label="close"
+                    onClick={onClose}
+                    sx={{ position: 'absolute', right: 8, top: 8 }}
+                >
+                    <CloseIcon />
+                </IconButton>
+            </DialogTitle>
+            <DialogContent dividers>
+                <Box sx={{ width: '100%', maxWidth: previewSize, mx: 'auto' }}>
+                    <Box sx={{ width: '100%', aspectRatio: '1 / 1' }}>
+                        <MoleculeDisplay
+                            data={data}
+                            isLoading={isLoading}
+                            error={error}
+                            selectedBonds={selectedBonds}
+                            onBondClick={onBondClick}
+                            selectableBonds={selectableBonds}
+                            selectableMolecules={selectableMolecules}
+                            selectedFragment={selectedFragment}
+                            enablePanZoom={enablePanZoom}
+                        />
+                    </Box>
+                </Box>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+
+EnlargedMoleculePreviewDialog.propTypes = {
+    open: PropTypes.bool,
+    onClose: PropTypes.func,
+    smiles: PropTypes.any,
+    queryParams: PropTypes.object,
+    selectedBonds: PropTypes.array,
+    onBondClick: PropTypes.func,
+    selectableBonds: PropTypes.bool,
+    selectableMolecules: PropTypes.bool,
+    selectedFragment: PropTypes.number,
+    enablePanZoom: PropTypes.bool,
+};
+
+
+MoleculeDisplayContainer.propTypes = {
+    smiles: PropTypes.any,
+    selectedBonds: PropTypes.array,
+    queryParams: PropTypes.object,
+    onBondClick: PropTypes.func,
+    selectableBonds: PropTypes.bool,
+    selectableMolecules: PropTypes.bool,
+    selectedFragment: PropTypes.number,
+    enablePanZoom: PropTypes.bool,
+    defaultSize: PropTypes.number,
+    reserveSpaceWhenEmpty: PropTypes.bool,
 };
 
 
@@ -198,7 +405,7 @@ export const MolDisplayer = ({
     selectableMolecules = false,
     selectedFragment = -1,
 }) => {
-    const baseURL = "http://0.0.0.0:5000/api/molecules/svg-rendering";
+    const baseURL = `${API_URL}/molecules/svg-rendering`;
     const params = new URLSearchParams();
     const payload = JSON.stringify({ smiles });
     const isSelectableBonds = selectableBonds;
