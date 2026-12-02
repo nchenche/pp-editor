@@ -1,0 +1,163 @@
+{
+ "created_at": "2026-11-17T15:04:10.061000Z",
+ "entries": [
+  {
+   "seq": 1,
+   "ts": "2026-12-01T11:41:44.036Z",
+   "type": "notice",
+   "code": "ss_segment_dropped",
+   "details": {
+    "chain": 0,
+    "ss": "H",
+    "residues": "H2-6",
+    "reason": "conflict"
+   }
+  },
+  {
+   "seq": 2,
+   "ts": "2026-12-01T11:41:44.036Z",
+   "type": "notice",
+   "code": "ss_segments",
+   "details": {
+    "method": "ideal_segments",
+    "tolerance": 0.25,
+    "kept": [
+     {
+      "chain": 0,
+      "residues": "H7-9"
+     }
+    ],
+    "dropped": 1,
+    "coord_map": {
+     "chain": 0,
+     "residues": "H7-9",
+     "anchors": 15
+    }
+   }
+  },
+  {
+   "seq": 3,
+   "ts": "2026-12-01T11:41:44.039Z",
+   "type": "notice",
+   "code": "timeout_resolved",
+   "details": {
+    "timeout_s": 31.6,
+    "n_atoms": 158,
+    "automatic": true,
+    "scale": 1.0
+   }
+  },
+  {
+   "seq": 4,
+   "ts": "2026-12-01T11:41:46.519Z",
+   "type": "embed_call",
+   "mode": "no_template",
+   "stage": "embedding",
+   "num_atoms": 158,
+   "conformers_requested": 1,
+   "conformers_obtained": 1,
+   "elapsed_s": 2.476,
+   "outcome": "success",
+   "seed": 1,
+   "iteration": 1,
+   "total_iterations": 90,
+   "fragment_id": null,
+   "residue_range": null,
+   "anchors_used": 15,
+   "anchors_total": 15,
+   "mapping_ratio": 1.0,
+   "max_iterations": 1580,
+   "timeout_s": 32.0,
+   "timeout_enforced": true,
+   "failure_counts": {},
+   "synthetic_cause": null,
+   "params_hash": "77ba8f912ee8"
+  },
+  {
+   "seq": 5,
+   "ts": "2026-12-01T11:41:46.536Z",
+   "type": "ss_quality",
+   "method": "ideal_segments",
+   "conf_id": -1,
+   "segments": [
+    {
+     "chain": 0,
+     "residues": "H7-9"
+    }
+   ],
+   "dropped": [
+    {
+     "chain": 0,
+     "residues": "H2-6",
+     "reason": "conflict"
+    }
+   ],
+   "helix_hbonds": {
+    "n": 0,
+    "ok": 0,
+    "fraction_ok": null,
+    "mean": null
+   },
+   "phi_psi": {
+    "n": 4,
+    "mae": 0.0,
+    "max": 0.0
+   },
+   "heavy_clashes": 0,
+   "stereo_inverted": 0
+  }
+ ],
+ "finished_at": "2026-12-01T11:41:46.536Z",
+ "job_id": "job-ss-ideal",
+ "job_state": "success",
+ "mode": "no_template",
+ "options": {
+  "embedding": {
+   "ss_method": "ideal_segments",
+   "random_seed": 1
+  }
+ },
+ "options_fingerprint": "fp-ss",
+ "outcome": "success",
+ "rdkit": {
+  "failure_causes": [
+   "INITIAL_COORDS",
+   "FIRST_MINIMIZATION",
+   "CHECK_TETRAHEDRAL_CENTERS",
+   "CHECK_CHIRAL_CENTERS",
+   "MINIMIZE_FOURTH_DIMENSION",
+   "ETK_MINIMIZATION",
+   "FINAL_CHIRAL_BOUNDS",
+   "FINAL_CENTER_IN_VOLUME",
+   "LINEAR_DOUBLE_BOND",
+   "BAD_DOUBLE_BOND_STEREO",
+   "CHECK_CHIRAL_CENTERS2",
+   "EXCEEDED_TIMEOUT"
+  ],
+  "has_exceeded_timeout_cause": true,
+  "has_progress_callback": false,
+  "has_timeout": true,
+  "strict_param_attributes": true,
+  "version": "2025.09.1"
+ },
+ "schema_version": 1,
+ "started_at": "2026-12-01T11:41:44.036Z",
+ "summary": {
+  "mode": "no_template",
+  "outcome": "success",
+  "embed_calls": 1,
+  "failed_calls": 0,
+  "conformers_obtained": 1,
+  "embed_s": 2.476,
+  "wall_s": 2.823,
+  "failure_totals": {},
+  "synthetic_totals": {},
+  "fallbacks": [],
+  "hints": [],
+  "total_entries": 5,
+  "truncated": false
+ },
+ "total_entries": 5,
+ "truncated": false,
+ "updated_at": "2026-11-17T15:10:02.160000Z"
+}

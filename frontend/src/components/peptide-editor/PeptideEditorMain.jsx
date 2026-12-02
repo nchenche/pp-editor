@@ -16,6 +16,13 @@ import { useScaffoldTemplate } from '../../../src/hooks/useScaffoldTemplate';
 import { useScaffoldMappings } from '../../../src/hooks/useScaffoldMappings';
 import { useTemplateMappingReport, chainReport, blockingIssues } from '../../../src/hooks/useTemplateMappingReport';
 import TemplateNotesDialog from './TemplateNotesDialog';
+import EmbeddingOptionsDialog from './EmbeddingOptions/EmbeddingOptionsDialog';
+import EmbeddingLogDialog from '../output/EmbeddingLog/EmbeddingLogDialog';
+import SSQualityButton from '../output/EmbeddingLog/SSQualityButton';
+import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
+import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
+import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
+import { buildEmbeddingOptionsPayload, buildMappingReportOptions, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import { usePersistDesign, useInitialDesignState } from '../../../src/hooks/usePersistDesign';
 import { useSplitLayout } from '../../../src/hooks/useSplitLayout';
@@ -57,6 +64,9 @@ import UndoIcon from '@mui/icons-material/Undo';
 import RedoIcon from '@mui/icons-material/Redo';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import SyncIcon from '@mui/icons-material/Sync';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import Badge from '@mui/material/Badge';
 import Tooltip from '@mui/material/Tooltip';
 import Divider from '@mui/material/Divider';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -117,13 +127,28 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         progressMessage: conformerProgressMessage,
         mappingMessage: conformerMappingMessage,
         progressLog: conformerProgressLog,
+        jobId: conformerJobId,
+        liveEmbedding: conformerLiveEmbedding,
+        embedLog: conformerEmbedLog,
+        embedLogCounts: conformerEmbedLogCounts,
         errorType: conformerErrorType,
         cancelJob: cancelConformerJob,
         isCanceling: isCancelingConformerJob,
         templateWarnings: conformerTemplateWarnings,
+        ssQuality: conformerSSQuality,
     } = useGenerate3D(API_BASE_URL);
 
     const sessionId = useSessionId();
+
+    // 3D generation options (schema from the API, saved values in localStorage).
+    const { schema: embeddingOptionsSchema, loading: embeddingOptionsSchemaLoading, error: embeddingOptionsSchemaError } = useEmbeddingOptionsSchema();
+    const [embeddingOptionsSettings, setEmbeddingOptionsSettings] = useEmbeddingOptionsSettings();
+    const [embeddingOptionsOpen, setEmbeddingOptionsOpen] = useState(false);
+    const [embeddingLogOpen, setEmbeddingLogOpen] = useState(false);
+    const embeddingOptionsCustom = useMemo(
+        () => hasCustomValues(embeddingOptionsSchema, embeddingOptionsSettings),
+        [embeddingOptionsSchema, embeddingOptionsSettings],
+    );
 
     const [active3DPanel, setActive3DPanel] = useState(() => {
         try {
@@ -252,6 +277,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         if (mm) return [mm];
         return [];
     }, [structureLoading, conformerProgressMessage, conformerMappingMessage]);
+
+    // Live embedding details and counts from the polled embedding log, under the progress line.
+    const conformerLiveLine = useMemo(() => {
+        if (!structureLoading) return '';
+        return [formatLiveEmbedding(conformerLiveEmbedding), formatLiveCounts(conformerEmbedLogCounts)]
+            .filter(Boolean)
+            .join(' · ');
+    }, [structureLoading, conformerLiveEmbedding, conformerEmbedLogCounts]);
 
     const [enabled3DRepresentations, setEnabled3DRepresentations] = useState(() => {
         try {
@@ -918,7 +951,13 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     const effectiveAnyScaffoldEnabled = isTemplateMode && anyScaffoldEnabled;
     const [templateOverlapOpen, setTemplateOverlapOpen] = useState(false);
 
-    // Pre-flight template mapping check (same report the conformer job applies).
+    // Pre-flight template mapping check (same report the conformer job applies). The 3D options go
+    // with it so the rebuild plan describes the mode the job will run; wait for the options schema
+    // (a failed schema load sends none).
+    const mappingReportOptions = useMemo(
+        () => buildMappingReportOptions(embeddingOptionsSchema, embeddingOptionsSettings),
+        [embeddingOptionsSchema, embeddingOptionsSettings],
+    );
     const {
         report: templateReport,
         loading: templateReportLoading,
@@ -926,13 +965,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     } = useTemplateMappingReport({
         biln: normalizeBilnForGen(committedBiln),
         payload: scaffoldMappingPayload,
-        enabled: effectiveAnyScaffoldEnabled,
+        enabled: effectiveAnyScaffoldEnabled && !(embeddingOptionsSchemaLoading && !embeddingOptionsSchema),
+        embeddingOptions: mappingReportOptions,
     });
     const scaffoldMappingsWithReport = useMemo(
         () => (scaffoldMappings || []).map((m, idx) => (m?.enabled
             ? {
                 ...m,
                 report: chainReport(templateReport, idx),
+                rebuildPlan: templateReport?.rebuild_plan ?? null,
+                preflight: templateReport?.preflight ?? null,
                 reportLoading: templateReportLoading,
                 reportError: templateReportError,
             }
@@ -1137,21 +1179,25 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
             if (useTemplate) {
                 generate3D(biln, null, {
-                    endpoint: '/api/core/molecules/generate_3d_from_template',
+                    endpoint: TEMPLATE_ENDPOINT,
                     extraBody: {
                         biln,
                         template_id: scaffoldMappingPayload.template_id,
                         scaffold_mappings: scaffoldMappingPayload.mappings,
                     },
                     requestParams,
+                    embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, TEMPLATE_ENDPOINT),
                 });
             } else {
                 const constraintsForGen = constraintMode === 'ss' ? constraintsBySeq : null;
-                generate3D(biln, constraintsForGen, { requestParams });
+                generate3D(biln, constraintsForGen, {
+                    requestParams,
+                    embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, CONFORMER_ENDPOINT),
+                });
             }
         },
         // FIX deps: structureOutput wasn’t used; constraintsBySeq + structurePDB are the relevant ones
-        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, normalizeBilnForGen, constraintMode],
+        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, normalizeBilnForGen, constraintMode, embeddingOptionsSchema, embeddingOptionsSettings],
     );
 
     const handleAutoSyncChange = useCallback(
@@ -1933,6 +1979,27 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                     items={conformerTemplateWarnings}
                 />
 
+                <EmbeddingLogDialog
+                    open={embeddingLogOpen}
+                    onClose={() => setEmbeddingLogOpen(false)}
+                    jobId={conformerJobId || undefined}
+                    log={isConformerQueuedOrRunning ? conformerEmbedLog : null}
+                    live={isConformerQueuedOrRunning}
+                    sessionId={sessionId || undefined}
+                    baseUrlOverride={API_BASE_URL}
+                />
+
+                <EmbeddingOptionsDialog
+                    open={embeddingOptionsOpen}
+                    onClose={() => setEmbeddingOptionsOpen(false)}
+                    onSave={setEmbeddingOptionsSettings}
+                    schema={embeddingOptionsSchema}
+                    schemaLoading={embeddingOptionsSchemaLoading}
+                    schemaError={embeddingOptionsSchemaError}
+                    settings={embeddingOptionsSettings}
+                    templateEnabled={effectiveAnyScaffoldEnabled}
+                />
+
                 {/* Overlapping scaffold mappings warning */}
                 <Dialog
                     open={templateOverlapOpen}
@@ -2660,6 +2727,28 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         />
                                     </Tooltip>
 
+                                    <Tooltip
+                                        title={embeddingOptionsCustom ? '3D generation options (customised)' : '3D generation options'}
+                                        arrow
+                                        placement="top"
+                                    >
+                                        <IconButton
+                                            size="small"
+                                            aria-label="3D generation options"
+                                            onClick={() => setEmbeddingOptionsOpen(true)}
+                                            sx={{ p: 0.5 }}
+                                        >
+                                            <Badge
+                                                variant="dot"
+                                                color="primary"
+                                                invisible={!embeddingOptionsCustom}
+                                                data-testid="embedding-options-custom-badge"
+                                            >
+                                                <SettingsOutlinedIcon sx={{ fontSize: 18 }} />
+                                            </Badge>
+                                        </IconButton>
+                                    </Tooltip>
+
                                     {/* Template threading notes of the displayed conformer */}
                                     {conformerTemplateWarnings?.length ? (
                                         <Tooltip title="Template threading notes for this conformer" arrow placement="top">
@@ -2674,6 +2763,9 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                             </Button>
                                         </Tooltip>
                                     ) : null}
+
+                                    {/* Secondary-structure report of the displayed conformer (dropped segments, failed checks) */}
+                                    <SSQualityButton quality={conformerSSQuality} onClick={() => setEmbeddingLogOpen(true)} />
                                 </Box>
 
                                 {/* <Divider orientation="vertical" flexItem sx={{ height: 24, alignSelf: 'center', mx: 0.5 }} /> */}
@@ -2881,7 +2973,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         </Box>
                                     )}
 
-                                    {structureLoading && conformerProgressLines.length > 0 && (
+                                    {structureLoading && (conformerProgressLines.length > 0 || !!conformerLiveLine) && (
                                         <Box
                                             sx={{
                                                 position: 'absolute',
@@ -2917,6 +3009,36 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                             >
                                                 {conformerProgressLines.join('\n')}
                                             </Typography>
+                                            {(conformerLiveLine || conformerJobId) && (
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: conformerProgressLines.length ? 0.25 : 0 }}>
+                                                    <Typography
+                                                        variant="caption"
+                                                        data-testid="conformer-live-embedding"
+                                                        sx={{
+                                                            flex: 1,
+                                                            minWidth: 0,
+                                                            color: molstarBackground === 'dark'
+                                                                ? alpha(theme.palette.common.white, 0.8)
+                                                                : theme.palette.text.secondary,
+                                                            fontSize: 12,
+                                                            lineHeight: 1.3,
+                                                        }}
+                                                    >
+                                                        {conformerLiveLine}
+                                                    </Typography>
+                                                    {conformerJobId && (
+                                                        <Button
+                                                            size="small"
+                                                            variant="text"
+                                                            startIcon={<ReceiptLongIcon sx={{ fontSize: 16 }} />}
+                                                            onClick={() => setEmbeddingLogOpen(true)}
+                                                            sx={{ pointerEvents: 'auto', textTransform: 'none', fontSize: 12, py: 0, minHeight: 24 }}
+                                                        >
+                                                            Log
+                                                        </Button>
+                                                    )}
+                                                </Box>
+                                            )}
                                         </Box>
                                     )}
                                     {!structureLoading && !structurePDB && !generate3DError && (
@@ -3504,6 +3626,17 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
                                             {active3DPanel === 'log' && (
                                                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                                                    {conformerJobId && (
+                                                        <Button
+                                                            size="small"
+                                                            variant="outlined"
+                                                            startIcon={<ReceiptLongIcon fontSize="small" />}
+                                                            onClick={() => setEmbeddingLogOpen(true)}
+                                                            sx={{ textTransform: 'none', fontSize: 12, alignSelf: 'flex-start' }}
+                                                        >
+                                                            Embedding log
+                                                        </Button>
+                                                    )}
                                                     {Array.isArray(conformerProgressLog) && conformerProgressLog.length > 0 ? (
                                                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                                                             {conformerProgressLog.map((row, idx) => {

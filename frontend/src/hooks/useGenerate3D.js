@@ -48,6 +48,9 @@ export function useGenerate3D(baseUrlOverride) {
         mappingMessage,
         mappingRaw,
         progressLog,
+        liveEmbedding,
+        embedLog,
+        embedLogCounts,
         resultRef,
         error: jobError,
         errorType,
@@ -74,6 +77,13 @@ export function useGenerate3D(baseUrlOverride) {
         if (jobState !== 'success') return [];
         const list = resultRef?.template_warnings;
         return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
+    }, [jobState, resultRef]);
+
+    // Secondary-structure report of the current successful job (result_ref.ss_quality, no-template jobs).
+    const ssQuality = useMemo(() => {
+        if (jobState !== 'success') return null;
+        const q = resultRef?.ss_quality;
+        return q && typeof q === 'object' ? q : null;
     }, [jobState, resultRef]);
 
     useLayoutEffect(() => {
@@ -127,6 +137,9 @@ export function useGenerate3D(baseUrlOverride) {
                 endpoint = '/api/core/molecules/generate_conformer',
                 extraBody = null,
                 requestParams = null,
+                // `embedding_options` of the job (utils/embeddingOptions.buildEmbeddingOptionsPayload);
+                // undefined when every option is at its default.
+                embeddingOptions = undefined,
             } = options;
 
             const hasConstraints = ssConstraints !== null && Array.isArray(ssConstraints) && ssConstraints.length > 0;
@@ -170,6 +183,7 @@ export function useGenerate3D(baseUrlOverride) {
                         biln: body.biln,
                         ssConstraints: body.ss_constraints ?? null,
                         embedParams,
+                        embeddingOptions: body.embedding_options ?? embeddingOptions ?? undefined,
                         requestParams,
                         ownerId: Object.prototype.hasOwnProperty.call(body, 'owner_id') ? body.owner_id : (sessionId ?? undefined),
                         sessionId: sessionId ?? undefined,
@@ -295,12 +309,16 @@ export function useGenerate3D(baseUrlOverride) {
         // Async job extras (safe to ignore by old call sites)
         jobId,
         templateWarnings,
+        ssQuality,
         jobState,
         progress,
         progressMessage,
         mappingMessage,
         mappingRaw,
         progressLog,
+        liveEmbedding,
+        embedLog,
+        embedLogCounts,
         errorType,
         isCanceling,
         cancelJob,

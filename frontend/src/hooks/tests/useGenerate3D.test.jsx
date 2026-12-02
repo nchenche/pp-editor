@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, renderHook, act } from '@testing-library/react';
 
 // Mutable mock job state that our mocked hook will read.
 let mockJob;
@@ -88,5 +88,51 @@ describe('useGenerate3D', () => {
 
     const { getByTestId } = render(<TestComponent />);
     expect(getByTestId('loading').textContent).toBe('0');
+  });
+
+  it('forwards embedding_options to the job start for both endpoints', async () => {
+    const start = vi.fn().mockResolvedValue('job-2');
+    mockJob = {
+      jobId: null, state: null, progress: null, progressMessage: null, mappingMessage: null, mappingRaw: null,
+      progressLog: null, resultRef: null, error: null, errorType: '', isActive: false, isStarting: false,
+      isCanceling: false, start, cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(),
+    };
+    const { result } = renderHook(() => useGenerate3D(''));
+    const options = { template: { template_mode: 'local_rebuild' } };
+
+    await act(async () => {
+      await result.current.generate3D('A-G', null, {
+        endpoint: '/api/core/molecules/generate_3d_from_template',
+        extraBody: { biln: 'A-G', template_id: 't1', scaffold_mappings: [] },
+        embeddingOptions: options,
+      });
+    });
+    expect(start.mock.calls[0][0].embeddingOptions).toEqual(options);
+
+    await act(async () => {
+      await result.current.generate3D('A-G', null, { embeddingOptions: undefined });
+    });
+    expect(start.mock.calls[1][0].endpoint).toBe('/api/core/molecules/generate_conformer');
+    expect(start.mock.calls[1][0].embeddingOptions).toBeUndefined();
+  });
+
+  it('exposes result_ref.ss_quality of a successful job only', () => {
+    const quality = { method: 'ideal_segments', dropped: [{ chain: 0, residues: 'H2-6', reason: 'conflict' }] };
+    const base = {
+      jobId: 'job-ss', progress: null, progressMessage: null, mappingMessage: null, mappingRaw: null,
+      progressLog: null, error: null, errorType: '', isActive: false, isStarting: false, isCanceling: false,
+      start: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(),
+    };
+    mockJob = { ...base, state: 'success', resultRef: { properties: { PDB: 'P' }, ss_quality: quality } };
+    const { result, rerender } = renderHook(() => useGenerate3D(''));
+    expect(result.current.ssQuality).toEqual(quality);
+
+    mockJob = { ...mockJob, state: 'running' };
+    rerender();
+    expect(result.current.ssQuality).toBeNull();
+
+    mockJob = { ...base, state: 'success', resultRef: { properties: { PDB: 'P' } } };
+    rerender();
+    expect(result.current.ssQuality).toBeNull();
   });
 });
