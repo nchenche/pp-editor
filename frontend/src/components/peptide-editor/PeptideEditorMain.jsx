@@ -23,6 +23,7 @@ import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
 import { getViewerPlaceholder } from '../../utils/viewerPlaceholder';
 import { TEMPLATE_VIEW_STORAGE_KEY, clampTemplateOpacityPct, readStoredTemplateView, resolveTemplateView } from '../../utils/templateView';
 import TemplateViewControl from './Viewer3D/TemplateViewControl';
+import TemplateFitSummary from './Viewer3D/TemplateFitSummary';
 import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
 import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
 import { buildEmbeddingOptionsPayload, buildMappingReportOptions, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
@@ -139,6 +140,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         isCanceling: isCancelingConformerJob,
         templateWarnings: conformerTemplateWarnings,
         ssQuality: conformerSSQuality,
+        templateFit: conformerTemplateFit,
     } = useGenerate3D(API_BASE_URL);
 
     const sessionId = useSessionId();
@@ -972,6 +974,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     const templateOverlayShown = templateView.showTemplate;
     // The template stays loaded in template mode; the view mode only hides it (no camera move).
     const templateActive = isTemplateMode && !!scaffoldTemplate;
+    // Fit display (step 5): Both view with a conformer on the template.
+    const templateFitShown = templateView.mode === 'both' && templateView.available.length > 1;
 
     // A template job that just finished shows the conformer on the template (decision Q3).
     const prevConformerJobStateRef = useRef(conformerJobState);
@@ -2818,6 +2822,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         cameraLocked={lockCamera}
                                         onCameraLockedChange={setLockCamera}
                                     />
+                                    {templateFitShown ? (
+                                        <TemplateFitSummary
+                                            fit={conformerTemplateFit}
+                                            onFocusResidue={(pdb) => viewer3DRef.current?.focusResidue?.({
+                                                target: 'main', chainId: pdb?.chain, seqId: pdb?.resnum, icode: pdb?.icode, auth: true,
+                                            })}
+                                        />
+                                    ) : null}
                                 </Box>
 
                                 {/* <Divider orientation="vertical" flexItem sx={{ height: 24, alignSelf: 'center', mx: 0.5 }} /> */}
@@ -3174,6 +3186,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         templatePdbRawData={templateActive ? (scaffoldTemplate?.text || null) : null}
                                         templateVisible={templateActive}
                                         templateHidden={!templateView.showTemplate}
+                                        templateFit={conformerTemplateFit}
+                                        fitActive={templateFitShown}
                                         templateOpacity={Math.min(1, Math.max(0, (Number(templateOverlayOpacityPct) || 0) / 100))}
                                         templateMappings={isTemplateMode ? scaffoldMappings : []}
                                         showOtherChains={templateShowOtherChains}

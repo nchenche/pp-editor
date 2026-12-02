@@ -1,0 +1,764 @@
+{
+ "_source": "pypept-api job on template 1YCR (chain B 17-22), biln E-T-F, local_rebuild; F3 C-terminal OXT -> missing_atoms (plan Q9)",
+ "result_ref": {
+  "pipeline_mode": "local_rebuild",
+  "template_fit": {
+   "backbone": {
+    "max": 0.303,
+    "n": 12,
+    "rmsd": 0.202
+   },
+   "conf_id": 0,
+   "counts": {
+    "keep": 2,
+    "rebuild_sidechain": 1
+   },
+   "focus": {
+    "backbone": {
+     "max": 0.303,
+     "n": 12,
+     "rmsd": 0.202
+    },
+    "n_residues": 3,
+    "side_chain": {
+     "max": 1.253,
+     "n": 15,
+     "rmsd": 0.638
+    }
+   },
+   "kept": {
+    "max": 0.303,
+    "n": 20,
+    "rmsd": 0.213
+   },
+   "n_residues": 3,
+   "pipeline_mode": "local_rebuild",
+   "residues": [
+    {
+     "action": "keep",
+     "backbone": {
+      "max": 0.302,
+      "n": 4,
+      "rmsd": 0.189
+     },
+     "bin": "good",
+     "chain": 0,
+     "deviation": 0.201,
+     "edited": false,
+     "global_index": 0,
+     "index": 0,
+     "label": "E1",
+     "pdb": {
+      "chain": "A",
+      "icode": "",
+      "resname": "GLU",
+      "resnum": 1
+     },
+     "reasons": [],
+     "rebuilt": true,
+     "side_chain": {
+      "max": 0.303,
+      "n": 5,
+      "rmsd": 0.201
+     },
+     "template": "B:GLU17",
+     "worst_atom": {
+      "distance": 0.303,
+      "name": "OE1"
+     }
+    },
+    {
+     "action": "keep",
+     "backbone": {
+      "max": 0.302,
+      "n": 4,
+      "rmsd": 0.192
+     },
+     "bin": "good",
+     "chain": 0,
+     "deviation": 0.27,
+     "edited": false,
+     "global_index": 1,
+     "index": 1,
+     "label": "T2",
+     "pdb": {
+      "chain": "A",
+      "icode": "",
+      "resname": "THR",
+      "resnum": 2
+     },
+     "reasons": [],
+     "rebuilt": true,
+     "side_chain": {
+      "max": 0.303,
+      "n": 3,
+      "rmsd": 0.27
+     },
+     "template": "B:THR18",
+     "worst_atom": {
+      "distance": 0.303,
+      "name": "OG1"
+     }
+    },
+    {
+     "action": "rebuild_sidechain",
+     "backbone": {
+      "max": 0.303,
+      "n": 4,
+      "rmsd": 0.222
+     },
+     "bin": "fair",
+     "chain": 0,
+     "deviation": 0.901,
+     "edited": false,
+     "global_index": 2,
+     "index": 2,
+     "label": "F3",
+     "pdb": {
+      "chain": "A",
+      "icode": "",
+      "resname": "PHE",
+      "resnum": 3
+     },
+     "reasons": [
+      "missing_atoms"
+     ],
+     "rebuilt": true,
+     "side_chain": {
+      "max": 1.253,
+      "n": 7,
+      "rmsd": 0.901
+     },
+     "template": "B:PHE19",
+     "worst_atom": {
+      "distance": 1.253,
+      "name": "CZ"
+     }
+    }
+   ],
+   "side_chain": {
+    "max": 1.253,
+    "n": 15,
+    "rmsd": 0.638
+   },
+   "thresholds": {
+    "fair": 1.5,
+    "good": 0.5
+   }
+  },
+  "validation": {
+   "checks": [
+    {
+     "details": {
+      "centres": [],
+      "double_bonds": []
+     },
+     "name": "stereo",
+     "passed": true,
+     "severity": "info"
+    },
+    {
+     "details": {
+      "errors": [],
+      "measured": 2,
+      "n_errors": 0,
+      "n_warnings": 0,
+      "tolerance_deg": 30.0,
+      "warnings": []
+     },
+     "name": "omega",
+     "passed": true,
+     "severity": "info"
+    },
+    {
+     "details": {
+      "factor": 0.7,
+      "min_ratio": 0.97,
+      "n_clashes": 0,
+      "n_severe": 0,
+      "severe_factor": 0.5,
+      "worst": []
+     },
+     "name": "clashes",
+     "passed": true,
+     "severity": "info"
+    },
+    {
+     "details": {
+      "limit": 0.6,
+      "max_displacement": 0.3029,
+      "n_atoms": 20,
+      "rmsd": 0.2131,
+      "tolerance": 0.3,
+      "worst_atom": "THR2:OG1"
+     },
+     "name": "template_rmsd",
+     "passed": true,
+     "severity": "info"
+    }
+   ],
+   "passed": true,
+   "round": 1
+  }
+ },
+ "embed_log": {
+  "created_at": "2026-12-02T11:27:37.821000Z",
+  "entries": [
+   {
+    "blocking": false,
+    "counts": {
+     "keep": 2,
+     "rebuild_full": 0,
+     "rebuild_sidechain": 1,
+     "unmapped": 0
+    },
+    "errors": [],
+    "fragments": [
+     {
+      "fragment_id": "F1",
+      "n_anchors": 12,
+      "residues": [
+       "E1",
+       "T2",
+       "F3"
+      ],
+      "synthetic_caps": [],
+      "targets": [
+       "F3"
+      ]
+     }
+    ],
+    "mode": "local_rebuild",
+    "n_residues": 3,
+    "n_targets": 1,
+    "rebuild_fraction": 0.333,
+    "route_reasons": [],
+    "seq": 1,
+    "ts": "2026-12-02T11:27:37.931Z",
+    "type": "rebuild_plan",
+    "warnings": []
+   },
+   {
+    "anchors": 12,
+    "cis_bonds": [],
+    "cis_template_vs_forced_trans": false,
+    "conflicts": [
+     {
+      "distance": 2.394,
+      "i": 6,
+      "j": 11,
+      "kind": "geometry",
+      "label_i": "A:GLU1:C",
+      "label_j": "A:THR2:CA",
+      "lower": 2.447,
+      "upper": 2.527,
+      "violation": 0.054
+     },
+     {
+      "distance": 1.322,
+      "i": 6,
+      "j": 12,
+      "kind": "bond_length",
+      "label_i": "A:GLU1:C",
+      "label_j": "A:THR2:N",
+      "lower": 1.412,
+      "upper": 1.432,
+      "violation": 0.09
+     },
+     {
+      "distance": 1.335,
+      "i": 9,
+      "j": 16,
+      "kind": "bond_length",
+      "label_i": "A:THR2:C",
+      "label_j": "A:PHE3:N",
+      "lower": 1.412,
+      "upper": 1.432,
+      "violation": 0.077
+     }
+    ],
+    "force_trans_amides": true,
+    "max_geometry_violation": 0.054,
+    "n_bond_length_conflicts": 2,
+    "n_conflicts": 3,
+    "n_geometry_conflicts": 1,
+    "n_hbond_conflicts": 0,
+    "seq": 2,
+    "template_distance_from_origin": 44.7,
+    "ts": "2026-12-02T11:27:37.939Z",
+    "type": "preflight",
+    "use_macrocycle_14config": true
+   },
+   {
+    "code": "anchors_planarized",
+    "details": {
+     "fragment_id": "F1",
+     "max_shift": 0.022,
+     "n_atoms": 2
+    },
+    "seq": 3,
+    "ts": "2026-12-02T11:27:37.948Z",
+    "type": "notice"
+   },
+   {
+    "code": "template_bounds",
+    "details": {
+     "anchors": 12,
+     "fragment_id": "F1",
+     "hbond_pairs_relaxed": 7,
+     "smoothing_ok": true,
+     "tightened_pairs": 0,
+     "tolerance": null,
+     "widened_bounds": 35
+    },
+    "seq": 4,
+    "ts": "2026-12-02T11:27:37.952Z",
+    "type": "notice"
+   },
+   {
+    "anchors_total": 12,
+    "anchors_used": 12,
+    "conformers_obtained": 10,
+    "conformers_requested": 10,
+    "elapsed_s": 0.13,
+    "failure_counts": {},
+    "fragment_id": "F1",
+    "iteration": 1,
+    "mapping_ratio": null,
+    "max_iterations": 520,
+    "mode": "local_rebuild",
+    "num_atoms": 52,
+    "outcome": "success",
+    "params_hash": "f9b45b35c539",
+    "residue_range": [
+     "E1",
+     "F3"
+    ],
+    "seed": 191323198,
+    "seq": 5,
+    "stage": "fragment",
+    "synthetic_cause": null,
+    "timeout_enforced": true,
+    "timeout_s": 30.0,
+    "total_iterations": 3,
+    "ts": "2026-12-02T11:27:38.091Z",
+    "type": "embed_call"
+   },
+   {
+    "anchors": 12,
+    "attempts": 1,
+    "candidates": {
+     "acceptable": 10,
+     "anchor_rmsd": [
+      0.006,
+      0.006
+     ],
+     "clash_score": [
+      0.0,
+      0.0
+     ],
+     "energy": [
+      105.025,
+      107.885
+     ],
+     "n": 10
+    },
+    "caps": [],
+    "chosen": {
+     "anchor_rmsd": 0.006,
+     "clash_score": 0.0,
+     "conf_id": 5,
+     "energy": 105.025,
+     "flags": [],
+     "score": 105.0311,
+     "stereo_mismatches": [],
+     "worst_clashes": []
+    },
+    "conformers": 10,
+    "context_atoms": 21,
+    "context_force_field": "MMFF94",
+    "cut_atoms": 0,
+    "fragment_id": "F1",
+    "graft_scope": "targets",
+    "grafted_atoms": 8,
+    "n_atoms": 52,
+    "n_heavy": 28,
+    "residues": [
+     "E1",
+     "T2",
+     "F3"
+    ],
+    "seq": 6,
+    "targets": [
+     "F3"
+    ],
+    "ts": "2026-12-02T11:27:38.432Z",
+    "type": "fragment_result"
+   },
+   {
+    "converged": true,
+    "elapsed_s": 0.057,
+    "energy_after": 64.484,
+    "energy_before": 107.492,
+    "fallback_reason": null,
+    "force_field": "MMFF94",
+    "n_iter": 150,
+    "restrained_atoms": 20,
+    "round": 1,
+    "seq": 7,
+    "skipped": false,
+    "stop": "energy_plateau",
+    "ts": "2026-12-02T11:27:38.509Z",
+    "type": "minimization"
+   },
+   {
+    "checks": [
+     {
+      "details": {
+       "centres": [],
+       "double_bonds": []
+      },
+      "name": "stereo",
+      "passed": true,
+      "severity": "info"
+     },
+     {
+      "details": {
+       "errors": [],
+       "measured": 2,
+       "n_errors": 0,
+       "n_warnings": 0,
+       "tolerance_deg": 30.0,
+       "warnings": []
+      },
+      "name": "omega",
+      "passed": true,
+      "severity": "info"
+     },
+     {
+      "details": {
+       "factor": 0.7,
+       "min_ratio": 0.97,
+       "n_clashes": 0,
+       "n_severe": 0,
+       "severe_factor": 0.5,
+       "worst": []
+      },
+      "name": "clashes",
+      "passed": true,
+      "severity": "info"
+     },
+     {
+      "details": {
+       "limit": 0.6,
+       "max_displacement": 0.3029,
+       "n_atoms": 20,
+       "rmsd": 0.2131,
+       "tolerance": 0.3,
+       "worst_atom": "THR2:OG1"
+      },
+      "name": "template_rmsd",
+      "passed": true,
+      "severity": "info"
+     }
+    ],
+    "failing_fragments": [],
+    "passed": true,
+    "round": 1,
+    "scope": "final",
+    "seq": 8,
+    "ts": "2026-12-02T11:27:38.520Z",
+    "type": "validation"
+   },
+   {
+    "code": "local_rebuild_done",
+    "details": {
+     "elapsed_s": 0.575,
+     "fixed_atoms": 20,
+     "fragments": [
+      {
+       "anchor_rmsd": 0.006,
+       "attempts": 1,
+       "clash_score": 0.0,
+       "conformers": 10,
+       "energy": 105.025,
+       "flags": [],
+       "fragment_id": "F1",
+       "residues": [
+        "E1",
+        "T2",
+        "F3"
+       ],
+       "retried": false,
+       "targets": [
+        "F3"
+       ]
+      }
+     ],
+     "grafted_atoms": 8,
+     "minimization": {
+      "converged": true,
+      "elapsed_s": 0.057,
+      "energy_after": 64.484,
+      "energy_before": 107.492,
+      "fallback_reason": null,
+      "force_field": "MMFF94",
+      "n_iter": 150,
+      "restrained_atoms": 20,
+      "skipped": false,
+      "stop": "energy_plateau"
+     },
+     "retries": [],
+     "validation_passed": true,
+     "warnings": 0
+    },
+    "seq": 9,
+    "ts": "2026-12-02T11:27:38.520Z",
+    "type": "notice"
+   },
+   {
+    "backbone": {
+     "max": 0.303,
+     "n": 12,
+     "rmsd": 0.202
+    },
+    "bins": {
+     "fair": 1,
+     "good": 2,
+     "poor": 0
+    },
+    "conf_id": 0,
+    "counts": {
+     "keep": 2,
+     "rebuild_sidechain": 1
+    },
+    "focus": {
+     "backbone": {
+      "max": 0.303,
+      "n": 12,
+      "rmsd": 0.202
+     },
+     "n_residues": 3,
+     "side_chain": {
+      "max": 1.253,
+      "n": 15,
+      "rmsd": 0.638
+     }
+    },
+    "kept": {
+     "max": 0.303,
+     "n": 20,
+     "rmsd": 0.213
+    },
+    "n_residues": 3,
+    "pipeline_mode": "local_rebuild",
+    "seq": 10,
+    "side_chain": {
+     "max": 1.253,
+     "n": 15,
+     "rmsd": 0.638
+    },
+    "thresholds": {
+     "fair": 1.5,
+     "good": 0.5
+    },
+    "ts": "2026-12-02T11:27:38.521Z",
+    "type": "template_fit",
+    "worst_residues": [
+     {
+      "action": "rebuild_sidechain",
+      "bin": "fair",
+      "deviation": 0.901,
+      "edited": false,
+      "label": "F3",
+      "rebuilt": true,
+      "template": "B:PHE19",
+      "worst_atom": {
+       "distance": 1.253,
+       "name": "CZ"
+      }
+     },
+     {
+      "action": "keep",
+      "bin": "good",
+      "deviation": 0.27,
+      "edited": false,
+      "label": "T2",
+      "rebuilt": true,
+      "template": "B:THR18",
+      "worst_atom": {
+       "distance": 0.303,
+       "name": "OG1"
+      }
+     },
+     {
+      "action": "keep",
+      "bin": "good",
+      "deviation": 0.201,
+      "edited": false,
+      "label": "E1",
+      "rebuilt": true,
+      "template": "B:GLU17",
+      "worst_atom": {
+       "distance": 0.303,
+       "name": "OE1"
+      }
+     }
+    ]
+   }
+  ],
+  "finished_at": "2026-12-02T11:27:38.549000Z",
+  "job_id": "207cc604-d5bc-4bd1-8b32-0656d8089a15",
+  "job_state": "success",
+  "mode": "local_rebuild",
+  "option_sources": {
+   "embedding.attempt_schedule": "default",
+   "embedding.box_size_mult": "default",
+   "embedding.enforce_chirality": "default",
+   "embedding.force_trans_amides": "default",
+   "embedding.ignore_smoothing_failures": "default",
+   "embedding.max_iterations": "default",
+   "embedding.method": "default",
+   "embedding.num_conformers": "default",
+   "embedding.num_threads": "default",
+   "embedding.prune_rms_thresh": "default",
+   "embedding.random_seed": "default",
+   "embedding.ss_bounds_tolerance": "default",
+   "embedding.ss_method": "default",
+   "embedding.time_budget_s": "default",
+   "embedding.timeout_s": "default",
+   "embedding.timeout_scale": "default",
+   "embedding.use_basic_knowledge": "default",
+   "embedding.use_exp_torsion_angle_prefs": "default",
+   "embedding.use_macrocycle_torsions": "default",
+   "embedding.use_random_coords": "default",
+   "embedding.use_small_ring_torsions": "default",
+   "logging.debug_max_calls": "default",
+   "logging.debug_per_attempt": "user",
+   "logging.track_failures": "default",
+   "minimization.context_minimize_steps": "default",
+   "minimization.enabled": "default",
+   "minimization.force_field": "default",
+   "minimization.max_iterations": "default",
+   "minimization.restraint_force_constant": "default",
+   "minimization.restraint_tolerance": "default",
+   "template.anchor_atom_set": "default",
+   "template.bounds_tolerance": "default",
+   "template.clash_factor": "default",
+   "template.fallback_to_local_rebuild": "default",
+   "template.flank_size": "default",
+   "template.fragment_attempts": "default",
+   "template.graft_scope": "default",
+   "template.max_rebuild_fraction": "default",
+   "template.n_fragment_conformers": "default",
+   "template.omega_tolerance_deg": "default",
+   "template.on_fragment_failure": "default",
+   "template.reject_stereo_mismatch": "default",
+   "template.restraint_mode": "default",
+   "template.severe_clash_factor": "default",
+   "template.template_bounds": "default",
+   "template.template_mode": "default"
+  },
+  "options": {
+   "embedding": {
+    "attempt_schedule": null,
+    "box_size_mult": 2.0,
+    "enforce_chirality": false,
+    "force_trans_amides": "auto",
+    "ignore_smoothing_failures": false,
+    "max_iterations": 0,
+    "method": "ETKDGv3",
+    "num_conformers": 1,
+    "num_threads": 16,
+    "prune_rms_thresh": 0.5,
+    "random_seed": -1,
+    "ss_bounds_tolerance": 0.25,
+    "ss_method": "ideal_segments",
+    "time_budget_s": 1500.0,
+    "timeout_s": null,
+    "timeout_scale": 1.0,
+    "use_basic_knowledge": true,
+    "use_exp_torsion_angle_prefs": true,
+    "use_macrocycle_torsions": true,
+    "use_random_coords": true,
+    "use_small_ring_torsions": false
+   },
+   "logging": {
+    "debug_max_calls": 20,
+    "debug_per_attempt": true,
+    "track_failures": true
+   },
+   "minimization": {
+    "context_minimize_steps": 200,
+    "enabled": true,
+    "force_field": "MMFF94",
+    "max_iterations": 2000,
+    "restraint_force_constant": 1000.0,
+    "restraint_tolerance": 0.3
+   },
+   "preset": "default",
+   "schema_version": 1,
+   "template": {
+    "anchor_atom_set": "backbone",
+    "bounds_tolerance": 0.3,
+    "clash_factor": 0.7,
+    "fallback_to_local_rebuild": true,
+    "flank_size": 2,
+    "fragment_attempts": 3,
+    "graft_scope": "targets",
+    "max_rebuild_fraction": 0.6,
+    "n_fragment_conformers": 10,
+    "omega_tolerance_deg": 30.0,
+    "on_fragment_failure": "fail",
+    "reject_stereo_mismatch": true,
+    "restraint_mode": "coordmap",
+    "severe_clash_factor": 0.5,
+    "template_bounds": true,
+    "template_mode": "local_rebuild"
+   }
+  },
+  "options_fingerprint": "700381279990",
+  "outcome": "success",
+  "rdkit": {
+   "failure_causes": [
+    "INITIAL_COORDS",
+    "FIRST_MINIMIZATION",
+    "CHECK_TETRAHEDRAL_CENTERS",
+    "CHECK_CHIRAL_CENTERS",
+    "MINIMIZE_FOURTH_DIMENSION",
+    "ETK_MINIMIZATION",
+    "FINAL_CHIRAL_BOUNDS",
+    "FINAL_CENTER_IN_VOLUME",
+    "LINEAR_DOUBLE_BOND",
+    "BAD_DOUBLE_BOND_STEREO",
+    "CHECK_CHIRAL_CENTERS2",
+    "EXCEEDED_TIMEOUT"
+   ],
+   "has_exceeded_timeout_cause": true,
+   "has_progress_callback": false,
+   "has_timeout": true,
+   "strict_param_attributes": true,
+   "version": "2025.09.1"
+  },
+  "schema_version": 1,
+  "started_at": "2026-12-02T11:27:37.814Z",
+  "summary": {
+   "conformers_obtained": 10,
+   "embed_calls": 1,
+   "embed_s": 0.13,
+   "failed_calls": 0,
+   "failure_totals": {},
+   "fallbacks": [],
+   "hints": [],
+   "mode": "local_rebuild",
+   "outcome": "success",
+   "synthetic_totals": {},
+   "total_entries": 10,
+   "truncated": false,
+   "wall_s": 0.727
+  },
+  "total_entries": 10,
+  "truncated": false,
+  "updated_at": "2026-12-02T11:27:38.549000Z"
+ }
+}

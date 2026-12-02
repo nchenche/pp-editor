@@ -105,6 +105,10 @@ export function useMolstarStructure(pluginRef, {
     representationAlphaByRep = null,
     tagPrefix = 'ui',
     lockCamera = false,
+    // Params for a custom colour theme (e.g. the template-fit theme), with a key that changes when
+    // they do (the params themselves are not compared).
+    colorThemeParams = null,
+    colorThemeKey = '',
 } = {}) {
     const [structure, setStructure] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -440,7 +444,9 @@ export function useMolstarStructure(pluginRef, {
         // Provide stable theme params when needed.
         // In particular, forcing asymId to 'label' avoids color shifts when regenerated PDBs
         // have unstable/blank auth_asym_id values or offsets.
-        const effectiveColorParams = effectiveColor === 'chain-id'
+        const effectiveColorParams = colorThemeParams && effectiveColor === requestedColor
+            ? colorThemeParams
+            : effectiveColor === 'chain-id'
             ? { ...ChainIdColorThemeProvider.defaultValues, asymId: 'label' }
             : effectiveColor === 'element-symbol'
                 // Mol* ElementSymbol theme defaults carbon atoms to chain-id coloring.
@@ -454,7 +460,8 @@ export function useMolstarStructure(pluginRef, {
 
         const prevColor = prevColorRef.current;
         const isNewStructure = prevStructureRef.current !== structure;
-        const colorChanged = prevColor !== effectiveColor;
+        const colorSig = `${effectiveColor}|${colorThemeParams ? colorThemeKey : ''}`;
+        const colorChanged = prevColor !== colorSig;
         const alphaSig = enabled.map((rep) => `${rep}:${getAlphaForRep(rep)}`).join('|');
         const alphaChanged = prevAlphaSigRef.current !== alphaSig;
 
@@ -504,7 +511,7 @@ export function useMolstarStructure(pluginRef, {
                     }
 
                     prevEnabledRef.current = enabled;
-                    prevColorRef.current = effectiveColor;
+                    prevColorRef.current = colorSig;
                     prevAlphaSigRef.current = alphaSig;
                     prevStructureRef.current = structure;
                     return;
@@ -525,7 +532,7 @@ export function useMolstarStructure(pluginRef, {
                 }
 
                 prevEnabledRef.current = enabled;
-                prevColorRef.current = effectiveColor;
+                prevColorRef.current = colorSig;
                 prevAlphaSigRef.current = alphaSig;
                 prevStructureRef.current = structure;
             } finally {
@@ -543,7 +550,7 @@ export function useMolstarStructure(pluginRef, {
             // Avoid throwing in effects; surface a minimal message
             console.warn('Mol* representation reconcile failed:', e);
         });
-    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep]);
+    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep, colorThemeParams, colorThemeKey]);
 
     // Labels toggles (independent of representations)
     useEffect(() => {

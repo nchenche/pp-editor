@@ -13,6 +13,16 @@ import { StructureElement, StructureProperties, Bond } from 'molstar/lib/mol-mod
 import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/templateResidues';
 import { getTemplateChainDisplay } from '../../../utils/templateChains';
 import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state';
+import { TEMPLATE_FIT_THEME } from './molstar/templateFitColorTheme';
+import {
+    FIT_TEMPLATE_COLOR,
+    FIT_UNMEASURED_COLOR,
+    fitColorEntries,
+    fitEmphasisResidues,
+    fitHoverLine,
+    fitResidueIndex,
+    fitResidueKey,
+} from '../../../utils/templateFit';
 
 
 const Viewer3DInner = ({
@@ -33,6 +43,9 @@ const Viewer3DInner = ({
     // so switching never moves the camera.
     mainVisible = true,
     templateHidden = false,
+    // Per-residue fit (result_ref.template_fit) and whether to show it (view Both).
+    templateFit = null,
+    fitActive = false,
 
     hoveredMonomer,
     hoveredMonomerLabel,
@@ -52,6 +65,7 @@ const Viewer3DInner = ({
     const [representationAlphaByRep, setRepresentationAlphaByRep] = useState({});
     const [hoverLabel, setHoverLabel] = useState('');
     const [uiHoverLabel, setUiHoverLabel] = useState('');
+    const [fitHoverText, setFitHoverText] = useState('');
     const hasWebGL2 = useMemo(() => {
         if (typeof document === 'undefined') return true;
         try {
@@ -65,6 +79,17 @@ const Viewer3DInner = ({
     const { pluginRef, canvasRef, containerRef, pluginInitialized, error: pluginError } = useMolstarPlugin({
         backgroundColor: background,
     });
+    const showFit = !!fitActive && !!templateFit;
+    const fitEntries = useMemo(() => (showFit ? fitColorEntries(templateFit) : []), [showFit, templateFit]);
+    const fitKey = useMemo(() => fitEntries.map(([k, c]) => `${k}=${c}`).join(','), [fitEntries]);
+    const fitThemeParams = useMemo(
+        () => (showFit ? { entries: fitEntries, fallback: FIT_UNMEASURED_COLOR } : null),
+        [showFit, fitEntries],
+    );
+    const fitIndex = useMemo(() => (showFit ? fitResidueIndex(templateFit) : new Map()), [showFit, templateFit]);
+    const fitEmphasis = useMemo(() => (showFit ? fitEmphasisResidues(templateFit) : []), [showFit, templateFit]);
+    const fitEmphasisSig = useMemo(() => fitEmphasis.map((r) => r.key).join(','), [fitEmphasis]);
+
     const {
         structure,
         loading: structureLoading,
@@ -76,7 +101,10 @@ const Viewer3DInner = ({
         loadFromURL,
     } = useMolstarStructure(pluginRef, {
         enabledRepresentations,
-        defaultColorScheme: colorScheme,
+        // In the Both view with a fit, the conformer is coloured by its fit on the template.
+        defaultColorScheme: showFit ? TEMPLATE_FIT_THEME : colorScheme,
+        colorThemeParams: fitThemeParams,
+        colorThemeKey: fitKey,
         labelsEnabled,
         representationAlphaByRep,
         tagPrefix: 'main',
@@ -133,16 +161,42 @@ const Viewer3DInner = ({
         setUiHoverLabel(hoveredMonomerLabel ? String(hoveredMonomerLabel) : '');
     }, [hoveredMonomerLabel]);
 
+    // Fit line of the hovered conformer residue (refs: the hover handler is subscribed once).
+    const fitIndexRef = useRef(fitIndex);
+    fitIndexRef.current = fitIndex;
+    const templateRootRef = useRef(null);
+    templateRootRef.current = templateStructure?.cell?.obj?.data ?? null;
+
     // Bottom-right hover label inside the Mol* viewer.
     useEffect(() => {
         if (!pluginInitialized || !pluginRef.current) return;
         const plugin = pluginRef.current;
+
+        const rootOf = (s) => s?.root ?? s ?? null;
+        const updateFitHover = (loc, lociStructure) => {
+            try {
+                const index = fitIndexRef.current;
+                if (!loc || !index?.size || rootOf(lociStructure) === rootOf(templateRootRef.current)) {
+                    setFitHoverText('');
+                    return;
+                }
+                const key = fitResidueKey(
+                    StructureProperties.chain.auth_asym_id(loc),
+                    StructureProperties.residue.auth_seq_id(loc),
+                    StructureProperties.residue.pdbx_PDB_ins_code(loc),
+                );
+                setFitHoverText(fitHoverLine(index.get(key)));
+            } catch {
+                setFitHoverText('');
+            }
+        };
 
         const handleHover = (event) => {
             try {
                 const loci = event?.current?.loci;
                 if (!loci || loci.kind === 'empty-loci') {
                     setHoverLabel('');
+                    setFitHoverText('');
                     return;
                 }
 
@@ -162,6 +216,7 @@ const Viewer3DInner = ({
                     }
 
                     setHoverLabel(`${chain} ${String(comp).toUpperCase()} ${seq}`);
+                    updateFitHover(loc, loci.structure);
                     return;
                 }
 
@@ -189,10 +244,12 @@ const Viewer3DInner = ({
                         return;
                     }
                     setHoverLabel(`${chain} ${String(comp).toUpperCase()} ${seq}`);
+                    updateFitHover(loc, loci.structure);
                     return;
                 }
 
                 setHoverLabel('');
+                setFitHoverText('');
             } catch {
                 setHoverLabel('');
             }
@@ -239,7 +296,7 @@ const Viewer3DInner = ({
                 // ignore
             }
         },
-        focusResidue: ({ target = 'main', chainId, seqId, icode, debug } = {}) => {
+        focusResidue: ({ target = 'main', chainId, seqId, icode, auth = false, debug } = {}) => {
             const plugin = pluginRef.current;
             if (!plugin) return;
 
@@ -255,7 +312,8 @@ const Viewer3DInner = ({
             try {
                 // Template residues are addressed with PDB author numbering (resid/icode from
                 // the backend residue model); the designed peptide keeps label numbering.
-                const isTemplate = target === 'template';
+                // `auth`: address the conformer by PDB author ids too (template-fit residues).
+                const isTemplate = target === 'template' || !!auth;
                 const ins = String(icode ?? '').trim();
                 const residueTest = (Q) => {
                     const P = Q.struct.atomProperty.macromolecular;
@@ -583,7 +641,7 @@ const Viewer3DInner = ({
 
             // Warm muted gold — adjacent to the mapped-residue amber (0xffb300) but
             // desaturated and darker so it reads as a subtle halo rather than a clash.
-            const chainColorParams = { value: 0xc49a3c };
+            const chainColorParams = { value: showFit ? FIT_TEMPLATE_COLOR : 0xc49a3c };
 
             await plugin.builders.structure.representation.addRepresentation(
                 comp,
@@ -602,7 +660,7 @@ const Viewer3DInner = ({
         run().catch((e) => {
             console.warn('Mol* template active chain highlight failed:', e);
         });
-    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateActiveChainsSig, templateOpacity]);
+    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateActiveChainsSig, templateOpacity, showFit]);
 
 
     // Camera follows the chosen template chain(s): once per chain choice / template load, never on
@@ -738,7 +796,7 @@ const Viewer3DInner = ({
             const mappedAlpha = Math.min(1, base + 0.35);
 
             // Use a uniform tint for mapped residues so highlights are visually consistent.
-            const mappedColorParams = { value: 0xffb300 };
+            const mappedColorParams = { value: showFit ? FIT_TEMPLATE_COLOR : 0xffb300 };
 
             await plugin.builders.structure.representation.addRepresentation(
                 comp,
@@ -756,7 +814,63 @@ const Viewer3DInner = ({
         run().catch((e) => {
             console.warn('Mol* template mapped representation failed:', e);
         });
-    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateMappedSig, templateOpacity]);
+    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateMappedSig, templateOpacity, showFit]);
+
+    // Rebuilt / edited residues of the conformer: ball-and-stick on top, coloured by fit.
+    useEffect(() => {
+        const plugin = pluginRef.current;
+        if (!pluginInitialized || !plugin || !structure) return;
+        const rootRef = structure?.cell?.transform?.ref;
+        if (!rootRef) return;
+        const tag = 'main:fit-emphasis';
+
+        const run = async () => {
+            const sel = StateSelection.Generators.byRef(rootRef).subtree().withTag(tag);
+            const cells = StateSelection.select(sel, plugin.state.data);
+            if (cells?.length) {
+                const builder = plugin.state.data.build();
+                for (let i = cells.length - 1; i >= 0; i--) {
+                    const ref = cells[i]?.transform?.ref;
+                    if (ref) builder.delete(ref);
+                }
+                await builder.commit();
+            }
+            if (!showFit || !fitEmphasis.length) return;
+
+            const P = MS.struct.atomProperty.macromolecular;
+            const residueTests = fitEmphasis.map((r) => {
+                const tests = [
+                    MS.core.rel.eq([P.auth_asym_id(), r.chain]),
+                    MS.core.rel.eq([P.auth_seq_id(), r.resnum]),
+                ];
+                if (r.icode) tests.push(MS.core.rel.eq([P.pdbx_PDB_ins_code(), r.icode]));
+                return MS.core.logic.and(tests);
+            });
+            const expr = MS.struct.generator.atomGroups({
+                'residue-test': residueTests.length === 1 ? residueTests[0] : MS.core.logic.or(residueTests),
+            });
+            const q = StructureSelectionQuery('Template fit: rebuilt or edited', expr, { tags: [tag] });
+            const comp = await plugin.builders.structure.tryCreateComponentFromSelection(
+                structure, q, 'main-fit-emphasis', { label: 'Rebuilt / edited', tags: [tag] },
+            );
+            if (!comp) return;
+            await plugin.builders.structure.representation.addRepresentation(
+                comp,
+                {
+                    type: 'ball-and-stick',
+                    color: TEMPLATE_FIT_THEME,
+                    colorParams: fitThemeParams,
+                    typeParams: { sizeFactor: 0.2 },
+                },
+                { tag: `${tag}:rep` },
+            );
+        };
+
+        run().catch((e) => {
+            console.warn('Mol* template fit emphasis failed:', e);
+        });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pluginInitialized, pluginRef, structure, showFit, fitEmphasisSig, fitKey]);
 
 
     const isDarkBackground = String(background).trim().toLowerCase() === 'dark';
@@ -821,6 +935,9 @@ const Viewer3DInner = ({
                         }}
                     >
                         {hoverLabel || uiHoverLabel}
+                        {hoverLabel && fitHoverText ? (
+                            <div data-testid="fit-hover-line" style={{ opacity: 0.9 }}>{fitHoverText}</div>
+                        ) : null}
                     </div>
                 )}
             </div>

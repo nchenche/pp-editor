@@ -35,6 +35,7 @@ import {
     summarizeEmbedCalls,
     validationCheckDetail,
 } from '../../../utils/embedLog';
+import { FIT_BIN_COLORS, FIT_BIN_LABELS, formatAngstrom } from '../../../utils/templateFit';
 
 const cellSx = { px: 1, py: 0.5, fontSize: 12, verticalAlign: 'top' };
 const headSx = { ...cellSx, fontWeight: 600, bgcolor: 'background.paper' };
@@ -340,6 +341,66 @@ function SSQualityBlock({ quality }) {
 
 SSQualityBlock.propTypes = { quality: PropTypes.object.isRequired };
 
+const fitStat = (s) => (s ? `${formatAngstrom(s.rmsd)} (max ${formatAngstrom(s.max)}, ${s.n} atoms)` : '–');
+
+function TemplateFitBlock({ fit }) {
+    const worst = Array.isArray(fit.worst_residues) ? fit.worst_residues : [];
+    const bins = fit.bins || {};
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }} data-testid="embed-log-template-fit">
+            <Typography variant="body2" sx={{ fontSize: 12 }}>
+                Backbone RMSD {fitStat(fit.backbone)} · side chain {fitStat(fit.side_chain)}
+            </Typography>
+            <Typography variant="body2" sx={{ fontSize: 12, color: 'text.secondary' }}>
+                Kept atoms {fitStat(fit.kept)} · rebuilt/edited residues: {fit.focus?.n_residues ?? 0}
+                {fit.focus?.side_chain || fit.focus?.backbone
+                    ? ` (backbone ${formatAngstrom(fit.focus?.backbone?.rmsd)}, side chain ${formatAngstrom(fit.focus?.side_chain?.rmsd)})`
+                    : ''}
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1.5 }}>
+                {['good', 'fair', 'poor'].map((bin) => (
+                    <Box key={bin} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} data-testid={`embed-log-fit-bin-${bin}`}>
+                        <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: `#${FIT_BIN_COLORS[bin].toString(16).padStart(6, '0')}` }} />
+                        <Typography variant="caption">{FIT_BIN_LABELS[bin]}: {bins[bin] ?? 0}</Typography>
+                    </Box>
+                ))}
+            </Box>
+            {worst.length > 0 && (
+                <TableContainer component={Paper} variant="outlined">
+                    <Table size="small">
+                        <TableHead>
+                            <TableRow>
+                                <TableCell sx={headSx}>Residue</TableCell>
+                                <TableCell sx={headSx}>Template</TableCell>
+                                <TableCell sx={headSx}>Deviation</TableCell>
+                                <TableCell sx={headSx}>Worst atom</TableCell>
+                                <TableCell sx={headSx}>Notes</TableCell>
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {worst.map((r) => (
+                                <TableRow key={r.label} data-testid="embed-log-fit-residue">
+                                    <TableCell sx={cellSx}>{r.label}</TableCell>
+                                    <TableCell sx={cellSx}>{r.template || '–'}</TableCell>
+                                    <TableCell sx={cellSx}>{formatAngstrom(r.deviation)}</TableCell>
+                                    <TableCell sx={cellSx}>
+                                        {r.worst_atom ? `${r.worst_atom.name} ${formatAngstrom(r.worst_atom.distance)}` : '–'}
+                                    </TableCell>
+                                    <TableCell sx={cellSx}>
+                                        {[r.edited && 'edited (backbone only)', r.rebuilt && 'rebuilt', r.action].filter(Boolean).join(' · ')}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </TableContainer>
+            )}
+        </Box>
+    );
+}
+
+TemplateFitBlock.propTypes = { fit: PropTypes.object.isRequired };
+
 function MinimizationLines({ items }) {
     if (!items.length) return null;
     return (
@@ -413,6 +474,7 @@ export default function EmbeddingLogView({ log, live = false, glossary = {} }) {
     const minimizations = entriesOfType(entries, 'minimization');
     const validations = entriesOfType(entries, 'validation');
     const ssQuality = lastOfType(entries, 'ss_quality');
+    const templateFit = lastOfType(entries, 'template_fit');
     const noticeLists = useMemo(() => ({
         caps: capNotices(entries),
         crosslinks: crosslinkNotices(entries),
@@ -440,6 +502,12 @@ export default function EmbeddingLogView({ log, live = false, glossary = {} }) {
             {fragmentResults.length > 0 && (
                 <Section title="Rebuilt fragments">
                     <FragmentsTable results={fragmentResults} />
+                </Section>
+            )}
+
+            {templateFit && (
+                <Section title="Template fit" testId="embed-log-template-fit-section">
+                    <TemplateFitBlock fit={templateFit} />
                 </Section>
             )}
 
