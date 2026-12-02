@@ -14,6 +14,9 @@ import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/temp
 import { getTemplateChainDisplay } from '../../../utils/templateChains';
 
 
+const NO_REPRESENTATIONS = [];
+const NO_LABELS = { element: false, residue: false, chain: false };
+
 const Viewer3DInner = ({
     pdbFile,
     blobFile,
@@ -28,6 +31,8 @@ const Viewer3DInner = ({
     templateOpacity = 0.25,
     templateMappings = null,
     showOtherChains = false,
+    // false hides the conformer (template-only view); the structure stays loaded.
+    mainVisible = true,
 
     hoveredMonomer,
     hoveredMonomerLabel,
@@ -70,9 +75,9 @@ const Viewer3DInner = ({
         loadFromBlob,
         loadFromURL,
     } = useMolstarStructure(pluginRef, {
-        enabledRepresentations,
+        enabledRepresentations: mainVisible ? enabledRepresentations : NO_REPRESENTATIONS,
         defaultColorScheme: colorScheme,
-        labelsEnabled,
+        labelsEnabled: mainVisible ? labelsEnabled : NO_LABELS,
         representationAlphaByRep,
         tagPrefix: 'main',
         lockCamera,
