@@ -48,4 +48,29 @@ describe('TemplateViewControl', () => {
         rerender(<TemplateViewControl mode="peptide" available={ALL} onModeChange={vi.fn()} opacityPct={40} onOpacityChange={vi.fn()} />);
         expect(screen.getByTestId('template-opacity-button')).toBeDisabled();
     });
+
+    it('locks and unlocks the camera', () => {
+        const onCameraLockedChange = vi.fn();
+        const { rerender } = render(
+            <TemplateViewControl mode="both" available={ALL} onModeChange={vi.fn()} onOpacityChange={vi.fn()}
+                cameraLocked={false} onCameraLockedChange={onCameraLockedChange} />,
+        );
+        const button = screen.getByTestId('camera-lock-button');
+        expect(button).toHaveAttribute('aria-pressed', 'false');
+        fireEvent.click(button);
+        expect(onCameraLockedChange).toHaveBeenCalledWith(true);
+
+        rerender(
+            <TemplateViewControl mode="both" available={ALL} onModeChange={vi.fn()} onOpacityChange={vi.fn()}
+                cameraLocked onCameraLockedChange={onCameraLockedChange} />,
+        );
+        expect(screen.getByTestId('camera-lock-button')).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByTestId('camera-lock-button'));
+        expect(onCameraLockedChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('has no lock button without a handler', () => {
+        render(<TemplateViewControl mode="both" available={ALL} onModeChange={vi.fn()} onOpacityChange={vi.fn()} />);
+        expect(screen.queryByTestId('camera-lock-button')).toBeNull();
+    });
 });

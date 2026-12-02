@@ -970,6 +970,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         hasConformer: !!structurePDB,
     });
     const templateOverlayShown = templateView.showTemplate;
+    // The template stays loaded in template mode; the view mode only hides it (no camera move).
+    const templateActive = isTemplateMode && !!scaffoldTemplate;
 
     // A template job that just finished shows the conformer on the template (decision Q3).
     const prevConformerJobStateRef = useRef(conformerJobState);
@@ -2813,6 +2815,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         onModeChange={setTemplateViewMode}
                                         opacityPct={templateOverlayOpacityPct}
                                         onOpacityChange={setTemplateOverlayOpacityPct}
+                                        cameraLocked={lockCamera}
+                                        onCameraLockedChange={setLockCamera}
                                     />
                                 </Box>
 
@@ -3167,8 +3171,9 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         depictionData={depictionData}
                                         rowMonomerLists={rowMonomerLists}
                                         templateKey={scaffoldTemplate?.id ?? null}
-                                        templatePdbRawData={templateOverlayShown ? (scaffoldTemplate?.text || null) : null}
-                                        templateVisible={templateOverlayShown}
+                                        templatePdbRawData={templateActive ? (scaffoldTemplate?.text || null) : null}
+                                        templateVisible={templateActive}
+                                        templateHidden={!templateView.showTemplate}
                                         templateOpacity={Math.min(1, Math.max(0, (Number(templateOverlayOpacityPct) || 0) / 100))}
                                         templateMappings={isTemplateMode ? scaffoldMappings : []}
                                         showOtherChains={templateShowOtherChains}
@@ -3500,18 +3505,6 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                                             />
                                                         </Box>
 
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 28 }}>
-                                                            <Typography variant="body2" sx={{ fontSize: 12 }}>
-                                                                Lock camera
-                                                            </Typography>
-                                                            <Switch
-                                                                size="small"
-                                                                checked={lockCamera}
-                                                                onChange={(e) => setLockCamera(e.target.checked)}
-                                                                disabled={!scaffoldTemplate}
-                                                                inputProps={{ 'aria-label': 'toggle camera lock' }}
-                                                            />
-                                                        </Box>
 
                                                         <Divider sx={{ my: 0.75 }} />
 

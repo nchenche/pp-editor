@@ -2,6 +2,8 @@ import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { Box, IconButton, Popover, Slider, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import OpacityIcon from '@mui/icons-material/Opacity';
+import LockIcon from '@mui/icons-material/Lock';
+import LockOpenIcon from '@mui/icons-material/LockOpen';
 
 import { TEMPLATE_OPACITY_MAX, TEMPLATE_OPACITY_MIN, clampTemplateOpacityPct } from '../../../utils/templateView';
 
@@ -13,10 +15,12 @@ const HINTS = {
 };
 
 /**
- * 3D toolbar control for the template: Peptide / Both / Template and the template opacity.
- * Hidden when no mode is available (no template loaded).
+ * 3D toolbar control for the template: Peptide / Both / Template, the template opacity and the
+ * camera lock (no automatic camera move while comparing). Hidden when no mode is available.
  */
-export default function TemplateViewControl({ mode, available, onModeChange, opacityPct, onOpacityChange }) {
+export default function TemplateViewControl({
+    mode, available, onModeChange, opacityPct, onOpacityChange, cameraLocked = false, onCameraLockedChange,
+}) {
     const [anchorEl, setAnchorEl] = useState(null);
     if (!available?.length) return null;
     const pct = clampTemplateOpacityPct(opacityPct);
@@ -54,6 +58,25 @@ export default function TemplateViewControl({ mode, available, onModeChange, opa
                     </IconButton>
                 </span>
             </Tooltip>
+            {onCameraLockedChange ? (
+                <Tooltip
+                    title={cameraLocked ? 'Camera locked: click to let the view re-frame' : 'Lock the camera (no automatic re-framing)'}
+                    arrow
+                    placement="top"
+                >
+                    <IconButton
+                        size="small"
+                        onClick={() => onCameraLockedChange(!cameraLocked)}
+                        aria-label="lock camera"
+                        aria-pressed={cameraLocked ? 'true' : 'false'}
+                        data-testid="camera-lock-button"
+                        color={cameraLocked ? 'primary' : 'default'}
+                        sx={{ p: 0.25 }}
+                    >
+                        {cameraLocked ? <LockIcon sx={{ fontSize: 16 }} /> : <LockOpenIcon sx={{ fontSize: 16 }} />}
+                    </IconButton>
+                </Tooltip>
+            ) : null}
             <Popover
                 open={!!anchorEl}
                 anchorEl={anchorEl}
@@ -87,4 +110,6 @@ TemplateViewControl.propTypes = {
     onModeChange: PropTypes.func.isRequired,
     opacityPct: PropTypes.number,
     onOpacityChange: PropTypes.func.isRequired,
+    cameraLocked: PropTypes.bool,
+    onCameraLockedChange: PropTypes.func,
 };

@@ -12,10 +12,8 @@ import { Structure, StructureSelection } from 'molstar/lib/mol-model/structure';
 import { StructureElement, StructureProperties, Bond } from 'molstar/lib/mol-model/structure';
 import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/templateResidues';
 import { getTemplateChainDisplay } from '../../../utils/templateChains';
+import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state';
 
-
-const NO_REPRESENTATIONS = [];
-const NO_LABELS = { element: false, residue: false, chain: false };
 
 const Viewer3DInner = ({
     pdbFile,
@@ -31,8 +29,10 @@ const Viewer3DInner = ({
     templateOpacity = 0.25,
     templateMappings = null,
     showOtherChains = false,
-    // false hides the conformer (template-only view); the structure stays loaded.
+    // View mode (Peptide / Both / Template): hide a structure without rebuilding its representations,
+    // so switching never moves the camera.
     mainVisible = true,
+    templateHidden = false,
 
     hoveredMonomer,
     hoveredMonomerLabel,
@@ -75,9 +75,9 @@ const Viewer3DInner = ({
         loadFromBlob,
         loadFromURL,
     } = useMolstarStructure(pluginRef, {
-        enabledRepresentations: mainVisible ? enabledRepresentations : NO_REPRESENTATIONS,
+        enabledRepresentations,
         defaultColorScheme: colorScheme,
-        labelsEnabled: mainVisible ? labelsEnabled : NO_LABELS,
+        labelsEnabled,
         representationAlphaByRep,
         tagPrefix: 'main',
         lockCamera,
@@ -424,20 +424,59 @@ const Viewer3DInner = ({
         loadTemplateFromRawData(templatePdbRawData, 'pdb');
     }, [pluginInitialized, templateKey, templatePdbRawData, loadTemplateFromRawData, clearTemplateStructure]);
 
-    // When the template is the only structure (no conformer yet), point the camera at it.
+    // "Lock camera": no automatic camera reset by Mol* (it resets when something appears outside the
+    // visible bounds, e.g. after a representation change); our own focus moves also check lockCamera.
+    useEffect(() => {
+        if (!pluginInitialized) return;
+        try {
+            pluginRef.current?.canvas3d?.setProps?.({ camera: { manualReset: !!lockCamera } });
+        } catch {
+            // ignore
+        }
+    }, [pluginInitialized, pluginRef, lockCamera]);
+
+    // Peptide / Both / Template: hide or show whole structures (cell visibility, no scene rebuild).
+    // Re-applied when the state tree changes, so representations added later inherit the hidden state.
+    useEffect(() => {
+        const plugin = pluginRef.current;
+        if (!pluginInitialized || !plugin) return undefined;
+        const apply = () => {
+            const targets = [
+                [structure?.cell?.transform?.ref, !mainVisible],
+                [templateStructure?.cell?.transform?.ref, !!templateHidden],
+            ];
+            for (const [ref, hidden] of targets) {
+                if (!ref || !plugin.state.data.cells.has(ref)) continue;
+                const cells = StateSelection.select(StateSelection.Generators.byRef(ref).subtree(), plugin.state.data);
+                if (cells.every((c) => !!c.state.isHidden === hidden)) continue;
+                setSubtreeVisibility(plugin.state.data, ref, hidden);
+            }
+        };
+        apply();
+        const sub = plugin.state.data.events.changed.subscribe(apply);
+        return () => sub.unsubscribe();
+    }, [pluginInitialized, pluginRef, structure, templateStructure, mainVisible, templateHidden]);
+
+    // When the template is the only structure (no conformer yet), point the camera at it, once per
+    // template load.
     const hasMainSource = !!(pdbId || pdbFile || blobFile || pdbURL || pdbRawData);
+    const hasChosenTemplateChains = templateChainDisplay.chosenChains.length > 0;
+    const lastTemplateFocusRef = useRef(null);
     useEffect(() => {
         if (!pluginInitialized || hasMainSource || !templateVisible || lockCamera) return;
-        if (templateChainDisplay.chosenChains.length) return; // the chosen-chain focus below wins
+        if (hasChosenTemplateChains) return; // the chosen-chain focus below wins
         const data = templateStructure?.cell?.obj?.data;
         const plugin = pluginRef.current;
         if (!data || !plugin) return;
+        const key = templateStructure?.cell?.transform?.ref ?? null;
+        if (lastTemplateFocusRef.current === key) return;
+        lastTemplateFocusRef.current = key;
         try {
             plugin.managers.camera.focusLoci(Structure.toStructureElementLoci(data), { extraRadius: 2 });
         } catch {
             // ignore
         }
-    }, [pluginInitialized, pluginRef, hasMainSource, templateVisible, templateStructure, lockCamera, templateChainDisplay]);
+    }, [pluginInitialized, pluginRef, hasMainSource, templateVisible, templateStructure, lockCamera, hasChosenTemplateChains]);
 
     const templateMappedSig = useMemo(() => {
         const arr = Array.isArray(templateMappings) ? templateMappings : [];
@@ -566,10 +605,15 @@ const Viewer3DInner = ({
     }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateActiveChainsSig, templateOpacity]);
 
 
-    // Camera follows the chosen template chain(s).
+    // Camera follows the chosen template chain(s): once per chain choice / template load, never on
+    // view-mode or opacity changes.
+    const lastChainFocusKeyRef = useRef(null);
     useEffect(() => {
         if (!pluginInitialized || !templateVisible || lockCamera || !templateActiveChainsSig) return;
         const data = templateStructure?.cell?.obj?.data;
+        const focusKey = `${templateActiveChainsSig}@${templateStructure?.cell?.transform?.ref ?? ''}`;
+        if (lastChainFocusKeyRef.current === focusKey) return;
+        lastChainFocusKeyRef.current = focusKey;
         const plugin = pluginRef.current;
         if (!data || !plugin) return;
         try {
