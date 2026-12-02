@@ -11,6 +11,7 @@ import { Script } from 'molstar/lib/mol-script/script';
 import { Structure, StructureSelection } from 'molstar/lib/mol-model/structure';
 import { StructureElement, StructureProperties, Bond } from 'molstar/lib/mol-model/structure';
 import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/templateResidues';
+import { getTemplateChainDisplay } from '../../../utils/templateChains';
 
 
 const Viewer3DInner = ({
@@ -26,6 +27,7 @@ const Viewer3DInner = ({
     templateVisible = false,
     templateOpacity = 0.25,
     templateMappings = null,
+    showOtherChains = false,
 
     hoveredMonomer,
     hoveredMonomerLabel,
@@ -76,18 +78,28 @@ const Viewer3DInner = ({
         lockCamera,
     });
 
+    // Setup view: all chains until one is chosen; then the chosen chain(s) only (drawn by the
+    // active-chain layer below), plus the whole template faint when "show other chains" is on.
+    const templateChainDisplay = useMemo(
+        () => getTemplateChainDisplay({ mappings: templateMappings, showOtherChains }),
+        [templateMappings, showOtherChains],
+    );
+    const templateDrawAll = templateChainDisplay.drawAll;
+    const templateAllFaint = templateChainDisplay.allFaint;
+
     const templateEnabledReps = useMemo(() => {
-        if (!templateVisible) return [];
+        if (!templateVisible || !templateDrawAll) return [];
         return ['cartoon', 'line'];
-    }, [templateVisible]);
+    }, [templateVisible, templateDrawAll]);
 
     const templateAlphaByRep = useMemo(() => {
         const base = Math.min(1, Math.max(0, Number(templateOpacity) || 0));
+        const scale = templateAllFaint ? 0.35 : 1;
         return {
-            cartoon: base,
-            line: Math.min(1, base * 0.85),
+            cartoon: base * scale,
+            line: Math.min(1, base * 0.85 * scale),
         };
-    }, [templateOpacity]);
+    }, [templateOpacity, templateAllFaint]);
 
     const {
         structure: templateStructure,
@@ -206,9 +218,12 @@ const Viewer3DInner = ({
             if (!data) return;
 
             try {
+                // Template chains are addressed by PDB author chain id (as in the scaffold mappings).
                 const sel = Script.getStructureSelection((Q) => Q.struct.generator.atomGroups({
                     'chain-test': Q.core.rel.eq([
-                        Q.struct.atomProperty.macromolecular.label_asym_id(),
+                        target === 'template'
+                            ? Q.struct.atomProperty.macromolecular.auth_asym_id()
+                            : Q.struct.atomProperty.macromolecular.label_asym_id(),
                         chain,
                     ]),
                 }), data);
@@ -408,6 +423,7 @@ const Viewer3DInner = ({
     const hasMainSource = !!(pdbId || pdbFile || blobFile || pdbURL || pdbRawData);
     useEffect(() => {
         if (!pluginInitialized || hasMainSource || !templateVisible || lockCamera) return;
+        if (templateChainDisplay.chosenChains.length) return; // the chosen-chain focus below wins
         const data = templateStructure?.cell?.obj?.data;
         const plugin = pluginRef.current;
         if (!data || !plugin) return;
@@ -416,7 +432,7 @@ const Viewer3DInner = ({
         } catch {
             // ignore
         }
-    }, [pluginInitialized, pluginRef, hasMainSource, templateVisible, templateStructure, lockCamera]);
+    }, [pluginInitialized, pluginRef, hasMainSource, templateVisible, templateStructure, lockCamera, templateChainDisplay]);
 
     const templateMappedSig = useMemo(() => {
         const arr = Array.isArray(templateMappings) ? templateMappings : [];
@@ -461,6 +477,7 @@ const Viewer3DInner = ({
 
         const chainHighlightTag = 'template:active-chain';
         const chainRepTagCartoon = 'template:active-chain-rep:cartoon';
+        const chainRepTagLine = 'template:active-chain-rep:line';
 
         const removeTagInTemplate = async (tag) => {
             const sel = StateSelection.Generators.byRef(rootRef).subtree().withTag(tag);
@@ -478,6 +495,7 @@ const Viewer3DInner = ({
         const run = async () => {
             // Always clean up previous chain highlights.
             await removeTagInTemplate(chainRepTagCartoon);
+            await removeTagInTemplate(chainRepTagLine);
             await removeTagInTemplate(chainHighlightTag);
 
             if (!templateVisible) return;
@@ -528,6 +546,13 @@ const Viewer3DInner = ({
                 { type: 'cartoon', color: 'uniform', colorParams: chainColorParams, typeParams: { alpha: chainAlpha } },
                 { tag: chainRepTagCartoon },
             );
+            // With the base template hidden (setup view), the chosen chains also need the line
+            // representation the base template draws.
+            await plugin.builders.structure.representation.addRepresentation(
+                comp,
+                { type: 'line', color: 'uniform', typeParams: { alpha: Math.min(1, base * 0.85) } },
+                { tag: chainRepTagLine },
+            );
         };
 
         run().catch((e) => {
@@ -535,6 +560,26 @@ const Viewer3DInner = ({
         });
     }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateActiveChainsSig, templateOpacity]);
 
+
+    // Camera follows the chosen template chain(s).
+    useEffect(() => {
+        if (!pluginInitialized || !templateVisible || lockCamera || !templateActiveChainsSig) return;
+        const data = templateStructure?.cell?.obj?.data;
+        const plugin = pluginRef.current;
+        if (!data || !plugin) return;
+        try {
+            const ids = templateActiveChainsSig.split(',');
+            const sel = Script.getStructureSelection((Q) => Q.struct.generator.atomGroups({
+                'chain-test': Q.core.set.has([
+                    Q.core.type.set(ids),
+                    Q.struct.atomProperty.macromolecular.auth_asym_id(),
+                ]),
+            }), data);
+            plugin.managers.camera.focusLoci(StructureSelection.toLociWithSourceUnits(sel), { extraRadius: 2 });
+        } catch {
+            // ignore
+        }
+    }, [pluginInitialized, pluginRef, templateVisible, templateStructure, templateActiveChainsSig, lockCamera]);
 
     // Add a slightly stronger representation for the mapped residues on the template.
     useEffect(() => {

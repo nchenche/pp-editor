@@ -484,6 +484,12 @@ export function useMolstarStructure(pluginRef, {
 
                 // If color/alpha changed (or a new structure), re-apply enabled reps.
                 if (isNewStructure || colorChanged || alphaChanged) {
+                    // Replace, do not stack: drop the reps drawn with the previous colour/alpha.
+                    if (!isNewStructure) {
+                        for (const repType of enabled) {
+                            await removeTaggedInSubtree(rootRef, repTag(repType));
+                        }
+                    }
                     for (const repType of enabled) {
                         await plugin.builders.structure.representation.addRepresentation(
                             structure,

@@ -91,6 +91,7 @@ const MOLSTAR_LABELS_STORAGE_KEY = 'pp-editor:molstar-labels:v1';
 
 const MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY = 'pp-editor:molstar-template-overlay:v1';
 const MOLSTAR_TEMPLATE_OPACITY_STORAGE_KEY = 'pp-editor:molstar-template-opacity:v1';
+const MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY = 'pp-editor:molstar-template-other-chains:v1';
 const AUTO_SYNC_3D_STORAGE_KEY = 'pp-editor:auto-sync-3d:v1';
 const ACTIVE_3D_PANEL_STORAGE_KEY = 'pp-editor:active-3d-panel:v1';
 const CONSTRAINT_MODE_STORAGE_KEY = 'pp-editor:constraints-mode:v1';
@@ -362,6 +363,23 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             return null;
         }
     });
+
+    // Setup view: draw the template chains that are not chosen (faint). Off by default.
+    const [templateShowOtherChains, setTemplateShowOtherChains] = useState(() => {
+        try {
+            return window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY, String(!!templateShowOtherChains));
+        } catch {
+            // ignore
+        }
+    }, [templateShowOtherChains]);
 
     const [templateOverlayOpacityPct, setTemplateOverlayOpacityPct] = useState(() => {
         try {
@@ -3136,6 +3154,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         templateVisible={templateOverlayShown}
                                         templateOpacity={Math.min(1, Math.max(0, (Number(templateOverlayOpacityPct) || 0) / 100))}
                                         templateMappings={isTemplateMode ? scaffoldMappings : []}
+                                        showOtherChains={templateShowOtherChains}
                                         handleMonomerHover={handleMonomerHover}
                                         defaultRepresentation={DEFAULT_3D_REPRESENTATION}
                                         defaultColorScheme={molstarColorBy}
@@ -3461,6 +3480,23 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                                                 }}
                                                                 disabled={!scaffoldTemplate}
                                                                 inputProps={{ 'aria-label': 'toggle template overlay' }}
+                                                            />
+                                                        </Box>
+
+                                                        <Box
+                                                            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 28 }}
+                                                        >
+                                                            <Tooltip title="Also draw the template chains that are not chosen (faint)." placement="left">
+                                                                <Typography variant="body2" sx={{ fontSize: 12 }}>
+                                                                    Show other chains
+                                                                </Typography>
+                                                            </Tooltip>
+                                                            <Switch
+                                                                size="small"
+                                                                checked={!!templateShowOtherChains}
+                                                                onChange={(e) => setTemplateShowOtherChains(!!e.target.checked)}
+                                                                disabled={!scaffoldTemplate || !templateOverlayShown}
+                                                                inputProps={{ 'aria-label': 'show other template chains' }}
                                                             />
                                                         </Box>
 
