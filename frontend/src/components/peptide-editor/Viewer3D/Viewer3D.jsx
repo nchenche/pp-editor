@@ -123,6 +123,8 @@ const Viewer3DInner = ({
         typeParamsByRep: peptideRepParams.typeParamsByRep,
         tagPrefix: 'main',
         lockCamera,
+        // Each new conformer is framed when it would be out of view (smart framing, also when locked).
+        autoFrame: true,
     });
 
     // Setup view: all chains until one is chosen; then the chosen chain(s) only (drawn by the
