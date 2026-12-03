@@ -939,7 +939,15 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             // This fixes the "double-click" issue by ensuring the PDB is set after BILN state updates
             queueMicrotask(() => {
                 if (pdb) {
-                    setStructureOutput({ pdb, PDB: pdb, jobId: jobId || null });
+                    // Keep the reports the job hook may already have stored for this job.
+                    setStructureOutput((prev) => ({
+                        ...(jobId && prev?.jobId === jobId && prev?.conformerReports
+                            ? { conformerReports: prev.conformerReports }
+                            : {}),
+                        pdb,
+                        PDB: pdb,
+                        jobId: jobId || null,
+                    }));
 
                     // Snapshot the resumed inputs so the stale-3D indicator starts clean
                     // but transitions to "Update 3D" when the user edits.
@@ -1000,15 +1008,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     // Fit display (step 5): Both view with a conformer on the template.
     const templateFitShown = templateView.mode === 'both' && templateView.available.length > 1;
 
-    // A template job that just finished shows the conformer on the template (decision Q3).
-    const prevConformerJobStateRef = useRef(conformerJobState);
-    useEffect(() => {
-        const prev = prevConformerJobStateRef.current;
-        prevConformerJobStateRef.current = conformerJobState;
-        if (conformerJobState === 'success' && (prev === 'queued' || prev === 'running') && isTemplateMode) {
-            setTemplateViewMode('both');
-        }
-    }, [conformerJobState, isTemplateMode]);
+    // The view mode is never changed on the user's behalf: a re-run keeps the active mode. With no
+    // mode ever chosen, resolveTemplateView shows Both once the first conformer exists.
     const [templateOverlapOpen, setTemplateOverlapOpen] = useState(false);
 
     // Pre-flight template mapping check (same report the conformer job applies). The 3D options go

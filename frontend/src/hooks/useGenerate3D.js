@@ -18,6 +18,23 @@ function toErrorMessage(value) {
     }
 }
 
+const NO_REPORTS = Object.freeze({ templateWarnings: Object.freeze([]), ssQuality: null, templateFit: null });
+
+/**
+ * Reports of a successful job that describe its structure: template threading notes
+ * (result_ref.template_warnings), secondary-structure report (ss_quality, no-template jobs) and
+ * per-residue fit on the template (template_fit).
+ */
+function conformerReportsOf(resultRef) {
+    const list = resultRef?.template_warnings;
+    const q = resultRef?.ss_quality;
+    return {
+        templateWarnings: Array.isArray(list) ? list.filter(Boolean).map(String) : [],
+        ssQuality: q && typeof q === 'object' ? q : null,
+        templateFit: readTemplateFit(resultRef),
+    };
+}
+
 function mapResultRefToLegacyResult(resultRef) {
     const props = resultRef?.properties || {};
     return {
@@ -64,34 +81,17 @@ export function useGenerate3D(baseUrlOverride) {
         clear: clearJob,
     } = useConformerJob({ dbName, sessionId, baseUrlOverride: baseUrlOverride ?? API_BASE_URL });
 
-    // Mirror job state into legacy { result, error, loading } shape.
+    // Mirror job state into legacy { result, error, loading } shape. The reports of the job travel
+    // with its structure (`conformerReports`), so they describe the displayed conformer: a re-run
+    // keeps them until its own structure replaces the previous one.
     const jobDerivedResult = useMemo(() => {
         if (jobState !== 'success') return null;
         return {
             ...mapResultRefToLegacyResult(resultRef),
             jobId: jobId || null,
+            conformerReports: conformerReportsOf(resultRef),
         };
     }, [jobId, jobState, resultRef]);
-
-    // Template threading notes of the current successful job (result_ref.template_warnings).
-    const templateWarnings = useMemo(() => {
-        if (jobState !== 'success') return [];
-        const list = resultRef?.template_warnings;
-        return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
-    }, [jobState, resultRef]);
-
-    // Secondary-structure report of the current successful job (result_ref.ss_quality, no-template jobs).
-    const ssQuality = useMemo(() => {
-        if (jobState !== 'success') return null;
-        const q = resultRef?.ss_quality;
-        return q && typeof q === 'object' ? q : null;
-    }, [jobState, resultRef]);
-
-    // Per-residue fit on the template of the current successful job (result_ref.template_fit).
-    const templateFit = useMemo(
-        () => (jobState === 'success' ? readTemplateFit(resultRef) : null),
-        [jobState, resultRef],
-    );
 
     useLayoutEffect(() => {
         if (!jobDerivedResult) return;
@@ -102,12 +102,13 @@ export function useGenerate3D(baseUrlOverride) {
             const sameJob = !!jobId && String(prevObj?.jobId || '') === String(jobId);
 
             // If the job status payload omits large fields (like PDB), don't clobber an already-loaded
-            // structure for the same job.
+            // structure for the same job (nor its reports).
             if (sameJob && prevPdb && !nextPdb) {
                 return {
                     ...jobDerivedResult,
                     pdb: prevPdb,
                     PDB: prevPdb,
+                    conformerReports: prevObj?.conformerReports || jobDerivedResult.conformerReports,
                 };
             }
 
@@ -134,6 +135,11 @@ export function useGenerate3D(baseUrlOverride) {
             setResult(null);
         }
     }, [jobState]);
+
+    const reports = result?.conformerReports || NO_REPORTS;
+    const templateWarnings = reports.templateWarnings;
+    const ssQuality = reports.ssQuality;
+    const templateFit = reports.templateFit;
 
     const ctrlRef = useRef(null);
     const reqIdRef = useRef(0);
