@@ -116,23 +116,37 @@ describe('useGenerate3D', () => {
     expect(start.mock.calls[1][0].embeddingOptions).toBeUndefined();
   });
 
-  it('exposes result_ref.ss_quality of a successful job only', () => {
+  it('keeps the reports of the displayed conformer until a new structure replaces it', () => {
     const quality = { method: 'ideal_segments', dropped: [{ chain: 0, residues: 'H2-6', reason: 'conflict' }] };
+    const fit = { residues: [{ label: 'F3', deviation: 0.2 }] };
     const base = {
       jobId: 'job-ss', progress: null, progressMessage: null, mappingMessage: null, mappingRaw: null,
       progressLog: null, error: null, errorType: '', isActive: false, isStarting: false, isCanceling: false,
       start: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(),
     };
-    mockJob = { ...base, state: 'success', resultRef: { properties: { PDB: 'P' }, ss_quality: quality } };
+    mockJob = { ...base, state: 'success', resultRef: { properties: { PDB: 'P' }, ss_quality: quality, template_fit: fit } };
     const { result, rerender } = renderHook(() => useGenerate3D(''));
     expect(result.current.ssQuality).toEqual(quality);
+    expect(result.current.templateFit).toEqual(fit);
 
-    mockJob = { ...mockJob, state: 'running' };
+    // A re-run: the previous conformer is still displayed, and so are its reports.
+    mockJob = { ...base, jobId: 'job-2', state: 'running', resultRef: null };
+    rerender();
+    expect(result.current.result.pdb).toBe('P');
+    expect(result.current.ssQuality).toEqual(quality);
+    expect(result.current.templateFit).toEqual(fit);
+
+    // Its success replaces structure and reports together.
+    mockJob = { ...base, jobId: 'job-2', state: 'success', resultRef: { properties: { PDB: 'Q' } } };
+    rerender();
+    expect(result.current.result.pdb).toBe('Q');
+    expect(result.current.ssQuality).toBeNull();
+    expect(result.current.templateFit).toBeNull();
+
+    // A failure clears the structure and its reports.
+    mockJob = { ...base, jobId: 'job-3', state: 'failed', resultRef: null, error: 'boom' };
     rerender();
     expect(result.current.ssQuality).toBeNull();
-
-    mockJob = { ...base, state: 'success', resultRef: { properties: { PDB: 'P' } } };
-    rerender();
-    expect(result.current.ssQuality).toBeNull();
+    expect(result.current.templateWarnings).toEqual([]);
   });
 });

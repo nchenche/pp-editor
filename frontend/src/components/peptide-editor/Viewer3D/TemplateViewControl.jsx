@@ -101,7 +101,9 @@ export default function TemplateViewControl({
             </Tooltip>
             {onCameraLockedChange ? (
                 <Tooltip
-                    title={cameraLocked ? 'Camera locked: click to let the view re-frame' : 'Lock the camera (no automatic re-framing)'}
+                    title={cameraLocked
+                        ? 'Camera locked: a new conformer is framed only if it would be out of view. Click to unlock'
+                        : 'Lock the camera (keep the view; a new conformer is framed only if it would be out of view)'}
                     arrow
                     placement="top"
                 >

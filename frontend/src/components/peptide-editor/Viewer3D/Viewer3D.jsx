@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react';
 
 import { useMolstarPlugin } from '../../../hooks/useMolstarPlugin';
 import { useMolstarStructure } from '../../../hooks/useMolstarStructure';
@@ -12,6 +12,7 @@ import { Structure, StructureSelection } from 'molstar/lib/mol-model/structure';
 import { StructureElement, StructureProperties, Bond } from 'molstar/lib/mol-model/structure';
 import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/templateResidues';
 import { getTemplateChainDisplay } from '../../../utils/templateChains';
+import { ownCameraFraming } from '../../../utils/molstarCamera';
 import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state';
 import { TEMPLATE_FIT_THEME } from './molstar/templateFitColorTheme';
 import {
@@ -28,6 +29,18 @@ import {
     fitPeptideRepParams,
 } from '../../../utils/templateFit';
 
+
+// Loci of the template chains `ids` (PDB author chain ids); null when none is present.
+function templateChainsLoci(data, ids) {
+    const sel = Script.getStructureSelection((Q) => Q.struct.generator.atomGroups({
+        'chain-test': Q.core.set.has([
+            Q.core.type.set(ids),
+            Q.struct.atomProperty.macromolecular.auth_asym_id(),
+        ]),
+    }), data);
+    const loci = StructureSelection.toLociWithSourceUnits(sel);
+    return StructureElement.Loci.isEmpty(loci) ? null : loci;
+}
 
 const Viewer3DInner = ({
     pdbFile,
@@ -123,6 +136,8 @@ const Viewer3DInner = ({
         typeParamsByRep: peptideRepParams.typeParamsByRep,
         tagPrefix: 'main',
         lockCamera,
+        // Each new conformer is framed when it would be out of view (smart framing, also when locked).
+        autoFrame: true,
     });
 
     // Setup view: all chains until one is chosen; then the chosen chain(s) only (drawn by the
@@ -148,6 +163,28 @@ const Viewer3DInner = ({
         };
     }, [templateOpacity, templateAllFaint]);
 
+    // A newly loaded template is focused once drawn, even with the camera locked: loading a template
+    // is a request to see it (a conformer elsewhere would otherwise leave it off-screen). Target: the
+    // chosen chains, else the whole template. Later chain choices follow the lock (effect below).
+    const templateChainsSigRef = useRef('');
+    const templateShownRef = useRef(null);
+    const lastChainFocusKeyRef = useRef(null);
+    const handleTemplateShown = useCallback((structureSO) => {
+        const plugin = pluginRef.current;
+        const data = structureSO?.cell?.obj?.data;
+        const ref = structureSO?.cell?.transform?.ref ?? null;
+        templateShownRef.current = ref;
+        if (!plugin || !data) return;
+        const sig = templateChainsSigRef.current;
+        lastChainFocusKeyRef.current = `${sig}@${ref ?? ''}`;
+        try {
+            const loci = (sig && templateChainsLoci(data, sig.split(','))) || Structure.toStructureElementLoci(data);
+            plugin.managers.camera.focusLoci(loci, { extraRadius: 2 });
+        } catch {
+            // ignore
+        }
+    }, [pluginRef]);
+
     const {
         structure: templateStructure,
         loadFromRawData: loadTemplateFromRawData,
@@ -158,6 +195,8 @@ const Viewer3DInner = ({
         labelsEnabled: { element: false, residue: false, chain: false },
         representationAlphaByRep: templateAlphaByRep,
         tagPrefix: 'template',
+        lockCamera,
+        onStructureShown: handleTemplateShown,
     });
 
     useMolstarSelection({
@@ -496,16 +535,13 @@ const Viewer3DInner = ({
         loadTemplateFromRawData(templatePdbRawData, 'pdb');
     }, [pluginInitialized, templateKey, templatePdbRawData, loadTemplateFromRawData, clearTemplateStructure]);
 
-    // "Lock camera": no automatic camera reset by Mol* (it resets when something appears outside the
-    // visible bounds, e.g. after a representation change); our own focus moves also check lockCamera.
+    // The viewer alone moves the camera (utils/molstarCamera): Mol*'s automatic reset is off, so a
+    // representation or opacity change never re-frames the scene. New conformers and templates are
+    // framed by the structure hooks; "Lock camera" selects their policy and the chain-focus effect.
     useEffect(() => {
-        if (!pluginInitialized) return;
-        try {
-            pluginRef.current?.canvas3d?.setProps?.({ camera: { manualReset: !!lockCamera } });
-        } catch {
-            // ignore
-        }
-    }, [pluginInitialized, pluginRef, lockCamera]);
+        if (!pluginInitialized) return undefined;
+        return ownCameraFraming(pluginRef.current?.canvas3d);
+    }, [pluginInitialized, pluginRef]);
 
     // Peptide / Both / Template: hide or show whole structures (cell visibility, no scene rebuild).
     // Re-applied when the state tree changes, so representations added later inherit the hidden state.
@@ -528,27 +564,6 @@ const Viewer3DInner = ({
         const sub = plugin.state.data.events.changed.subscribe(apply);
         return () => sub.unsubscribe();
     }, [pluginInitialized, pluginRef, structure, templateStructure, mainVisible, templateHidden]);
-
-    // When the template is the only structure (no conformer yet), point the camera at it, once per
-    // template load.
-    const hasMainSource = !!(pdbId || pdbFile || blobFile || pdbURL || pdbRawData);
-    const hasChosenTemplateChains = templateChainDisplay.chosenChains.length > 0;
-    const lastTemplateFocusRef = useRef(null);
-    useEffect(() => {
-        if (!pluginInitialized || hasMainSource || !templateVisible || lockCamera) return;
-        if (hasChosenTemplateChains) return; // the chosen-chain focus below wins
-        const data = templateStructure?.cell?.obj?.data;
-        const plugin = pluginRef.current;
-        if (!data || !plugin) return;
-        const key = templateStructure?.cell?.transform?.ref ?? null;
-        if (lastTemplateFocusRef.current === key) return;
-        lastTemplateFocusRef.current = key;
-        try {
-            plugin.managers.camera.focusLoci(Structure.toStructureElementLoci(data), { extraRadius: 2 });
-        } catch {
-            // ignore
-        }
-    }, [pluginInitialized, pluginRef, hasMainSource, templateVisible, templateStructure, lockCamera, hasChosenTemplateChains]);
 
     const templateMappedSig = useMemo(() => {
         const arr = Array.isArray(templateMappings) ? templateMappings : [];
@@ -578,6 +593,7 @@ const Viewer3DInner = ({
             .sort()
             .join(',');
     }, [templateMappings, templateVisible]);
+    templateChainsSigRef.current = templateActiveChainsSig;
 
     // Highlight the full PDB chains that have an enabled mapping.
     // Uses a warm muted gold that harmonizes with the mapped-residue amber but
@@ -677,26 +693,21 @@ const Viewer3DInner = ({
     }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateActiveChainsSig, templateOpacity, showFit]);
 
 
-    // Camera follows the chosen template chain(s): once per chain choice / template load, never on
-    // view-mode or opacity changes.
-    const lastChainFocusKeyRef = useRef(null);
+    // Camera follows a new chain choice (not on view-mode or opacity changes), unless locked. The
+    // template's own load is focused by handleTemplateShown once it is drawn.
     useEffect(() => {
         if (!pluginInitialized || !templateVisible || lockCamera || !templateActiveChainsSig) return;
+        const templateRef = templateStructure?.cell?.transform?.ref ?? null;
+        if (!templateRef || templateShownRef.current !== templateRef) return;
         const data = templateStructure?.cell?.obj?.data;
-        const focusKey = `${templateActiveChainsSig}@${templateStructure?.cell?.transform?.ref ?? ''}`;
+        const focusKey = `${templateActiveChainsSig}@${templateRef}`;
         if (lastChainFocusKeyRef.current === focusKey) return;
         lastChainFocusKeyRef.current = focusKey;
         const plugin = pluginRef.current;
         if (!data || !plugin) return;
         try {
-            const ids = templateActiveChainsSig.split(',');
-            const sel = Script.getStructureSelection((Q) => Q.struct.generator.atomGroups({
-                'chain-test': Q.core.set.has([
-                    Q.core.type.set(ids),
-                    Q.struct.atomProperty.macromolecular.auth_asym_id(),
-                ]),
-            }), data);
-            plugin.managers.camera.focusLoci(StructureSelection.toLociWithSourceUnits(sel), { extraRadius: 2 });
+            const loci = templateChainsLoci(data, templateActiveChainsSig.split(','));
+            if (loci) plugin.managers.camera.focusLoci(loci, { extraRadius: 2 });
         } catch {
             // ignore
         }
