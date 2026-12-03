@@ -120,6 +120,9 @@ export function useMolstarStructure(pluginRef, {
     // Frame each newly loaded structure when needed (utils/cameraFraming), instead of Mol*'s
     // automatic camera reset; `lockCamera` selects the locked policy. For the main structure only.
     autoFrame = false,
+    // Called once each newly loaded structure is drawn (previous one removed), with Mol*'s
+    // automatic camera reset still suspended: the caller moves the camera (e.g. template focus).
+    onStructureShown = null,
 } = {}) {
     const [structure, setStructure] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -132,6 +135,10 @@ export function useMolstarStructure(pluginRef, {
 
     const lockCameraRef = useRef(lockCamera);
     lockCameraRef.current = lockCamera;
+    const onShownRef = useRef(onStructureShown);
+    onShownRef.current = onStructureShown;
+    // This hook moves the camera itself on a new structure (Mol*'s automatic reset is suspended).
+    const ownsFraming = autoFrame || !!onStructureShown;
     // Swap of the last load: the previous data root, deleted only once the new structure has its
     // representations (no empty frame in between), and the view before the load (autoFrame).
     const pendingOldRootRef = useRef(null);
@@ -179,7 +186,7 @@ export function useMolstarStructure(pluginRef, {
         pendingOldRootRef.current = null;
         if (pendingFrameRef.current) {
             pendingFrameRef.current = null;
-            if (autoFrame) {
+            if (ownsFraming) {
                 try {
                     pluginRef.current?.canvas3d?.setProps?.({ camera: { manualReset: !!lockCameraRef.current } });
                 } catch {
@@ -205,7 +212,7 @@ export function useMolstarStructure(pluginRef, {
         if (prevRoot) {
             await deleteSubtreeByRef(prevRoot);
         }
-    }, [deleteSubtreeByRef, autoFrame, pluginRef]);
+    }, [deleteSubtreeByRef, ownsFraming, pluginRef]);
 
     const repTag = useCallback((repType) => `${tagPrefix}:rep:${repType}`, [tagPrefix]);
     const labelsTag = useCallback((level) => `${tagPrefix}:labels:${level}`, [tagPrefix]);
@@ -241,24 +248,24 @@ export function useMolstarStructure(pluginRef, {
     // Start of a load: remember what the camera showed and suspend Mol*'s automatic reset, so the
     // swap does not move the camera on its own (autoFrame). Overlapping loads keep the first view.
     const beginSwap = useCallback(() => {
-        if (!autoFrame) return;
+        if (!ownsFraming) return;
         const canvas3d = pluginRef.current?.canvas3d;
-        if (!pendingFrameRef.current) pendingFrameRef.current = { view: cameraView(canvas3d?.camera) };
+        if (!pendingFrameRef.current) pendingFrameRef.current = { view: autoFrame ? cameraView(canvas3d?.camera) : null };
         try {
             canvas3d?.setProps?.({ camera: { manualReset: true } });
         } catch {
             // ignore
         }
-    }, [autoFrame, pluginRef]);
+    }, [ownsFraming, autoFrame, pluginRef]);
 
     const restoreAutoReset = useCallback(() => {
-        if (!autoFrame) return;
+        if (!ownsFraming) return;
         try {
             pluginRef.current?.canvas3d?.setProps?.({ camera: { manualReset: !!lockCameraRef.current } });
         } catch {
             // ignore
         }
-    }, [autoFrame, pluginRef]);
+    }, [ownsFraming, pluginRef]);
 
     // End of a swap, once the new structure has its representations: drop the previous structure,
     // then frame the new one if the policy asks for it, and give the camera back to Mol*.
@@ -267,13 +274,17 @@ export function useMolstarStructure(pluginRef, {
         const old = pendingOldRootRef.current;
         pendingOldRootRef.current = null;
         if (old && old !== dataRootRef.current) await deleteSubtreeByRef(old);
-        if (!autoFrame) return;
+        if (!ownsFraming) return;
         const pending = pendingFrameRef.current;
         pendingFrameRef.current = null;
         const canvas3d = plugin?.canvas3d;
         try {
             if (!pending || !canvas3d) return;
             canvas3d.commit(true); // apply the swap while the automatic reset is still off
+            if (!autoFrame) {
+                onShownRef.current?.(structureSO);
+                return;
+            }
             const b = structureSO?.cell?.obj?.data?.boundary?.sphere;
             const sphere = b ? { center: [b.center[0], b.center[1], b.center[2]], radius: b.radius } : null;
             const decision = conformerFramingDecision({ view: pending.view, sphere, locked: !!lockCameraRef.current });
@@ -292,7 +303,7 @@ export function useMolstarStructure(pluginRef, {
         } finally {
             restoreAutoReset();
         }
-    }, [autoFrame, pluginRef, deleteSubtreeByRef, restoreAutoReset]);
+    }, [ownsFraming, autoFrame, pluginRef, deleteSubtreeByRef, restoreAutoReset]);
 
     // Shared loader: `makeData(plugin)` returns `{ fileData, format }`.
     const loadWith = useCallback(async (label, makeData) => {

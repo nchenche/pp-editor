@@ -823,6 +823,17 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         }
     }, [scaffoldTemplateId]);
 
+    // A template the user just loaded (upload, PDB id, library) is shown: a Peptide view becomes
+    // Both. Only this explicit request switches the mode; job runs never do, nor the template
+    // restored on page load.
+    const prevTemplateIdForViewRef = useRef(scaffoldTemplateId);
+    useEffect(() => {
+        const prev = prevTemplateIdForViewRef.current;
+        prevTemplateIdForViewRef.current = scaffoldTemplateId;
+        if (!scaffoldTemplateId || scaffoldTemplateId === prev) return;
+        setTemplateViewMode((mode) => (mode === 'peptide' ? 'both' : mode));
+    }, [scaffoldTemplateId]);
+
     const [scaffoldErrorOpen, setScaffoldErrorOpen] = useState(false);
 
     useEffect(() => {
