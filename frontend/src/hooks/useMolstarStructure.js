@@ -117,8 +117,9 @@ export function useMolstarStructure(pluginRef, {
     colorThemeKey = '',
     // Extra Mol* typeParams per representation type (e.g. thinner sticks), merged with the alpha.
     typeParamsByRep = null,
-    // Frame each newly loaded structure when needed (utils/cameraFraming), instead of Mol*'s
-    // automatic camera reset; `lockCamera` selects the locked policy. For the main structure only.
+    // Frame each newly loaded structure when needed (utils/cameraFraming); `lockCamera` selects the
+    // locked policy. For the main structure only. With autoFrame or onStructureShown the caller must
+    // keep Mol*'s automatic camera reset off (utils/molstarCamera.ownCameraFraming).
     autoFrame = false,
     // Called once each newly loaded structure is drawn (previous one removed), with Mol*'s
     // automatic camera reset still suspended: the caller moves the camera (e.g. template focus).
@@ -184,16 +185,7 @@ export function useMolstarStructure(pluginRef, {
         dataRootRef.current = null;
         const pendingOld = pendingOldRootRef.current;
         pendingOldRootRef.current = null;
-        if (pendingFrameRef.current) {
-            pendingFrameRef.current = null;
-            if (ownsFraming) {
-                try {
-                    pluginRef.current?.canvas3d?.setProps?.({ camera: { manualReset: !!lockCameraRef.current } });
-                } catch {
-                    // ignore
-                }
-            }
-        }
+        pendingFrameRef.current = null;
 
         // Reset reconciliation history so next load starts clean.
         prevEnabledRef.current = [];
@@ -212,7 +204,7 @@ export function useMolstarStructure(pluginRef, {
         if (prevRoot) {
             await deleteSubtreeByRef(prevRoot);
         }
-    }, [deleteSubtreeByRef, ownsFraming, pluginRef]);
+    }, [deleteSubtreeByRef]);
 
     const repTag = useCallback((repType) => `${tagPrefix}:rep:${repType}`, [tagPrefix]);
     const labelsTag = useCallback((level) => `${tagPrefix}:labels:${level}`, [tagPrefix]);
@@ -245,30 +237,16 @@ export function useMolstarStructure(pluginRef, {
         await builder.commit();
     }, [pluginRef]);
 
-    // Start of a load: remember what the camera showed and suspend Mol*'s automatic reset, so the
-    // swap does not move the camera on its own (autoFrame). Overlapping loads keep the first view.
+    // Start of a load: remember what the camera showed (autoFrame). Overlapping loads keep the first view.
     const beginSwap = useCallback(() => {
         if (!ownsFraming) return;
-        const canvas3d = pluginRef.current?.canvas3d;
-        if (!pendingFrameRef.current) pendingFrameRef.current = { view: autoFrame ? cameraView(canvas3d?.camera) : null };
-        try {
-            canvas3d?.setProps?.({ camera: { manualReset: true } });
-        } catch {
-            // ignore
+        if (!pendingFrameRef.current) {
+            pendingFrameRef.current = { view: autoFrame ? cameraView(pluginRef.current?.canvas3d?.camera) : null };
         }
     }, [ownsFraming, autoFrame, pluginRef]);
 
-    const restoreAutoReset = useCallback(() => {
-        if (!ownsFraming) return;
-        try {
-            pluginRef.current?.canvas3d?.setProps?.({ camera: { manualReset: !!lockCameraRef.current } });
-        } catch {
-            // ignore
-        }
-    }, [ownsFraming, pluginRef]);
-
     // End of a swap, once the new structure has its representations: drop the previous structure,
-    // then frame the new one if the policy asks for it, and give the camera back to Mol*.
+    // then frame the new one if the policy asks for it (or hand it to onStructureShown).
     const finishSwap = useCallback(async (structureSO) => {
         const plugin = pluginRef.current;
         const old = pendingOldRootRef.current;
@@ -280,7 +258,7 @@ export function useMolstarStructure(pluginRef, {
         const canvas3d = plugin?.canvas3d;
         try {
             if (!pending || !canvas3d) return;
-            canvas3d.commit(true); // apply the swap while the automatic reset is still off
+            canvas3d.commit(true); // apply the swap so the scene bounds are current
             if (!autoFrame) {
                 onShownRef.current?.(structureSO);
                 return;
@@ -300,10 +278,8 @@ export function useMolstarStructure(pluginRef, {
             }
         } catch {
             // ignore
-        } finally {
-            restoreAutoReset();
         }
-    }, [ownsFraming, autoFrame, pluginRef, deleteSubtreeByRef, restoreAutoReset]);
+    }, [ownsFraming, autoFrame, pluginRef, deleteSubtreeByRef]);
 
     // Shared loader: `makeData(plugin)` returns `{ fileData, format }`.
     const loadWith = useCallback(async (label, makeData) => {
@@ -338,11 +314,10 @@ export function useMolstarStructure(pluginRef, {
             if (loadReqIdRef.current !== myReqId) return;
             if (nextRoot) await deleteSubtreeByRef(nextRoot);
             pendingFrameRef.current = null;
-            restoreAutoReset();
             setError(`Failed to load ${label}: ${err.message}`);
             setLoading(false);
         }
-    }, [pluginRef, beginSwap, processStructureData, deleteSubtreeByRef, restoreAutoReset]);
+    }, [pluginRef, beginSwap, processStructureData, deleteSubtreeByRef]);
 
     // Loader: PDB raw data string
     const loadFromRawData = useCallback((data, format = 'pdb') => loadWith('raw data', async (plugin) => ({
@@ -443,9 +418,10 @@ export function useMolstarStructure(pluginRef, {
             const rootRef = structure?.cell?.transform?.ref;
             if (!rootRef) return;
 
-            // Mol* can sometimes adjust the camera when adding/removing representations.
-            // Preserve the current camera pose across representation-only updates.
+            // Mol* can adjust the camera when adding/removing representations: preserve the pose across
+            // representation-only updates, unless the caller owns the camera (Mol*'s reset is off).
             const preserveCamera = !isNewStructure
+                && !ownsFraming
                 && !!plugin?.canvas3d?.camera?.getSnapshot
                 && !!plugin?.managers?.camera?.setSnapshot;
             const cameraSnapshot = preserveCamera ? plugin.canvas3d.camera.getSnapshot() : null;
@@ -522,7 +498,7 @@ export function useMolstarStructure(pluginRef, {
             // Avoid throwing in effects; surface a minimal message
             console.warn('Mol* representation reconcile failed:', e);
         });
-    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep, typeParamsByRep, colorThemeParams, colorThemeKey, finishSwap]);
+    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep, typeParamsByRep, colorThemeParams, colorThemeKey, finishSwap, ownsFraming]);
 
     // Labels toggles (independent of representations)
     useEffect(() => {

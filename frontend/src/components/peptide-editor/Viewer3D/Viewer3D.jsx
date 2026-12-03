@@ -12,6 +12,7 @@ import { Structure, StructureSelection } from 'molstar/lib/mol-model/structure';
 import { StructureElement, StructureProperties, Bond } from 'molstar/lib/mol-model/structure';
 import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/templateResidues';
 import { getTemplateChainDisplay } from '../../../utils/templateChains';
+import { ownCameraFraming } from '../../../utils/molstarCamera';
 import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state';
 import { TEMPLATE_FIT_THEME } from './molstar/templateFitColorTheme';
 import {
@@ -534,16 +535,13 @@ const Viewer3DInner = ({
         loadTemplateFromRawData(templatePdbRawData, 'pdb');
     }, [pluginInitialized, templateKey, templatePdbRawData, loadTemplateFromRawData, clearTemplateStructure]);
 
-    // "Lock camera": no automatic camera reset by Mol* (it resets when something appears outside the
-    // visible bounds, e.g. after a representation change); our own focus moves also check lockCamera.
+    // The viewer alone moves the camera (utils/molstarCamera): Mol*'s automatic reset is off, so a
+    // representation or opacity change never re-frames the scene. New conformers and templates are
+    // framed by the structure hooks; "Lock camera" selects their policy and the chain-focus effect.
     useEffect(() => {
-        if (!pluginInitialized) return;
-        try {
-            pluginRef.current?.canvas3d?.setProps?.({ camera: { manualReset: !!lockCamera } });
-        } catch {
-            // ignore
-        }
-    }, [pluginInitialized, pluginRef, lockCamera]);
+        if (!pluginInitialized) return undefined;
+        return ownCameraFraming(pluginRef.current?.canvas3d);
+    }, [pluginInitialized, pluginRef]);
 
     // Peptide / Both / Template: hide or show whole structures (cell visibility, no scene rebuild).
     // Re-applied when the state tree changes, so representations added later inherit the hidden state.
