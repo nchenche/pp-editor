@@ -71,3 +71,47 @@ describe('useScaffoldTemplate.restoreTemplateById', () => {
         expect(residues.map((r) => r.resname)).toEqual(['ALA', 'AIB']);
     });
 });
+
+describe('useScaffoldTemplate failed loads', () => {
+    beforeEach(() => {
+        vi.stubGlobal('fetch', vi.fn());
+        try { window.localStorage.clear(); } catch { /* ignore */ }
+    });
+    afterEach(() => {
+        cleanup();
+        vi.unstubAllGlobals();
+    });
+
+    it('keep the previous template and only report the error (upload and PDB id)', async () => {
+        fetch.mockResolvedValueOnce(jsonResponse({ status: 'success', data: { pdb_text: PDB_TEXT, chains: BACKEND_CHAINS } }));
+        const { result } = renderHook(() => useScaffoldTemplate());
+        await act(async () => {
+            await result.current.restoreTemplateById('tmpl-ok');
+        });
+        const before = result.current.scaffoldTemplate;
+        expect(before.id).toBe('tmpl-ok');
+
+        fetch.mockResolvedValueOnce(jsonResponse({ status: 'error', message: 'Invalid PDB format.' }, { status: 400 }));
+        await act(async () => {
+            await result.current.uploadScaffoldFile(new File(['x'], 'bad.pdb'));
+        });
+        expect(result.current.error).toBe('Invalid PDB format.');
+        expect(result.current.scaffoldTemplate).toBe(before);
+
+        fetch.mockResolvedValueOnce(jsonResponse({ status: 'error', message: 'Unknown PDB id' }, { status: 400 }));
+        await act(async () => {
+            await result.current.fetchScaffoldById('9zzz');
+        });
+        expect(result.current.error).toBe('Unknown PDB id');
+        expect(result.current.scaffoldTemplate).toBe(before);
+    });
+
+    it('leave no placeholder template when none was loaded', async () => {
+        fetch.mockResolvedValueOnce(jsonResponse({ status: 'error', message: 'Invalid PDB format.' }, { status: 400 }));
+        const { result } = renderHook(() => useScaffoldTemplate());
+        await act(async () => {
+            await result.current.uploadScaffoldFile(new File(['x'], 'bad.pdb'));
+        });
+        expect(result.current.scaffoldTemplate).toBeNull();
+    });
+});
