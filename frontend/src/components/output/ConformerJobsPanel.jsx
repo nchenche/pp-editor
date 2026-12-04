@@ -145,9 +145,13 @@ function extractResumeInputsFromStored(stored) {
     const inputs = doc?.inputs && typeof doc.inputs === 'object' ? doc.inputs : null;
     const payload = inputs?.payload && typeof inputs.payload === 'object' ? inputs.payload : null;
     const rawQueryParams = inputs?.query_params && typeof inputs.query_params === 'object' ? inputs.query_params : null;
-    // query_params.ph_value only exists when sent in the URL; payload.ph_value is always set by the backend.
-    const queryParams = (rawQueryParams?.ph_value == null && payload?.ph_value != null)
-        ? { ...(rawQueryParams || {}), ph_value: payload.ph_value }
+    // query_params only hold what was sent in the URL; the backend always sets these in the payload.
+    const fromPayload = {};
+    for (const key of ['ph_value', 'is_protonated', 'no_hydrogens']) {
+        if (rawQueryParams?.[key] == null && payload?.[key] != null) fromPayload[key] = payload[key];
+    }
+    const queryParams = Object.keys(fromPayload).length
+        ? { ...(rawQueryParams || {}), ...fromPayload }
         : rawQueryParams;
 
     const ssConstraints = payload?.ss_constraints ?? null;

@@ -86,6 +86,17 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useShellTheme } from '../../theme/ShellThemeProvider';
 import { CONFORMER_JOB_RESUME_EVENT } from '../output/ConformerJobsPanel';
+import {
+    PROTONATION_STORAGE_KEY,
+    HYDROGENS_STORAGE_KEY,
+    DEFAULT_IS_PROTONATED,
+    DEFAULT_HYDROGENS,
+    parseBooleanSetting,
+    buildHydrogenRequestParams,
+    hydrogenSignature,
+    isGenerationStale,
+    hydrogenSettingsFromRequestParams,
+} from '../../utils/hydrogenSettings';
 import { clearConformerJobIdFromStorage, setConformerJobIdInStorage } from '../../../src/utils/conformerJobStorage';
 import { useSessionId } from '../../../src/hooks/useSessionId';
 
@@ -543,6 +554,35 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             // ignore
         }
     }, [phValue]);
+    const [isProtonated, setIsProtonated] = useState(() => {
+        try {
+            return parseBooleanSetting(window?.localStorage?.getItem(PROTONATION_STORAGE_KEY), DEFAULT_IS_PROTONATED);
+        } catch {
+            return DEFAULT_IS_PROTONATED;
+        }
+    });
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(PROTONATION_STORAGE_KEY, String(!!isProtonated));
+        } catch {
+            // ignore
+        }
+    }, [isProtonated]);
+    const [hydrogens3D, setHydrogens3D] = useState(() => {
+        try {
+            return parseBooleanSetting(window?.localStorage?.getItem(HYDROGENS_STORAGE_KEY), DEFAULT_HYDROGENS);
+        } catch {
+            return DEFAULT_HYDROGENS;
+        }
+    });
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(HYDROGENS_STORAGE_KEY, String(!!hydrogens3D));
+        } catch {
+            // ignore
+        }
+    }, [hydrogens3D]);
+    const currentHydrogenSignature = hydrogenSignature({ isProtonated, hydrogens: hydrogens3D, phValue });
     const [constraintsBySeq, setConstraintsBySeq] = useState(() => initialConstraints);
 
     const EMPTY_ARRAY = Object.freeze([]);
@@ -937,11 +977,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                 }
             }
 
-            // Restore pH from the job's query params (ph_value is stored in requestParams)
-            const resumedPh = e?.detail?.requestParams?.ph_value;
-            if (resumedPh != null && Number.isFinite(Number(resumedPh))) {
-                setPhValue(Number(resumedPh));
-            }
+            // Restore pH, protonation and hydrogens from the job's query params
+            const resumed = hydrogenSettingsFromRequestParams(e?.detail?.requestParams);
+            if (resumed.phValue != null) setPhValue(normalizePhValue(resumed.phValue));
+            if (resumed.isProtonated != null) setIsProtonated(resumed.isProtonated);
+            if (resumed.hydrogens != null) setHydrogens3D(resumed.hydrogens);
+            const resumedSignature = hydrogenSignature({
+                isProtonated: resumed.isProtonated ?? isProtonated,
+                hydrogens: resumed.hydrogens ?? hydrogens3D,
+                phValue: resumed.phValue != null ? normalizePhValue(resumed.phValue) : phValue,
+            });
 
             // Always set BILN first
             setBilnValue(biln);
@@ -971,7 +1016,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                     setLastGeneratedInputs({
                         biln,
                         ss: resumedSs,
-                        ph: resumedPh != null && Number.isFinite(Number(resumedPh)) ? Number(resumedPh) : phValue,
+                        hydrogens: resumedSignature,
                     });
                 } else {
                     setStructureOutput({ pdb: '' });
@@ -1002,6 +1047,9 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         setConstraintMode,
         setActive3DPanel,
         setStructureOutput,
+        phValue,
+        isProtonated,
+        hydrogens3D,
     ]);
 
     const isTemplateMode = constraintMode === 'template';
@@ -1190,11 +1238,11 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         ss: null,
         useTemplate: null,
         mappingSig: null,
-        ph: null,
+        hydrogens: null,
     });
 
     // Reactive mirror of lastGenRef — drives the "3D is stale" UI indicator
-    const [lastGeneratedInputs, setLastGeneratedInputs] = useState({ biln: null, ss: null, ph: null });
+    const [lastGeneratedInputs, setLastGeneratedInputs] = useState({ biln: null, ss: null, hydrogens: null });
 
     const triggerGenerate = useCallback(
         (biln, ss) => {
@@ -1204,17 +1252,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                     ? JSON.stringify(scaffoldMappingPayload)
                     : null;
 
-            const requestParams = {
-                no_hydrogens: false,
-                is_protonated: true,
-                ph_value: phValue,
-            };
+            const requestParams = buildHydrogenRequestParams({ isProtonated, hydrogens: hydrogens3D, phValue });
+            const hydrogens = hydrogenSignature({ isProtonated, hydrogens: hydrogens3D, phValue });
 
             // Normalize BILN: if it's effectively empty, do not generate
             const normalizedBiln = normalizeBilnForGen(biln);
 
             if (!normalizedBiln) {
-                lastGenRef.current = { biln, ss, useTemplate, mappingSig, ph: phValue };
+                lastGenRef.current = { biln, ss, useTemplate, mappingSig, hydrogens };
                 return;
             }
 
@@ -1225,7 +1270,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                 prev.ss === ss &&
                 prev.useTemplate === useTemplate &&
                 prev.mappingSig === mappingSig &&
-                prev.ph === phValue
+                prev.hydrogens === hydrogens
             ) {
                 return;
             }
@@ -1246,8 +1291,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             }
             bypassTemplateBlockingRef.current = false;
 
-            lastGenRef.current = { biln, ss, useTemplate, mappingSig, ph: phValue };
-            setLastGeneratedInputs({ biln, ss, ph: phValue });
+            lastGenRef.current = { biln, ss, useTemplate, mappingSig, hydrogens };
+            setLastGeneratedInputs({ biln, ss, hydrogens });
 
             if (useTemplate) {
                 generate3D(biln, null, {
@@ -1269,7 +1314,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             }
         },
         // FIX deps: structureOutput wasn’t used; constraintsBySeq + structurePDB are the relevant ones
-        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, normalizeBilnForGen, constraintMode, embeddingOptionsSchema, embeddingOptionsSettings],
+        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, isProtonated, hydrogens3D, normalizeBilnForGen, constraintMode, embeddingOptionsSchema, embeddingOptionsSettings],
     );
 
     const handleAutoSyncChange = useCallback(
@@ -1286,7 +1331,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
         // Manual runs should allow a re-run even if inputs didn't change.
         // Auto-sync keeps the lastGenRef guard to avoid unnecessary recomputation.
-        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, ph: null };
+        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, hydrogens: null };
 
         // User explicitly asked to compute: do not keep "resume suppression" active.
         suppressAutoConformerForBilnRef.current = null;
@@ -1452,7 +1497,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             sequence: newBiln,
             mode: 'local',
             'show-atom-indices': isShowingAtomIndices,
-            'is_protonated': true,
+            'is_protonated': !!isProtonated,
             'ph_value': phValue,
             'width': size,
             'height': size,
@@ -1471,7 +1516,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             if (committedBiln !== '') setCommittedBiln('');
 
             // Key fix: allow re-generating if user pastes the same sequence again
-            lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, ph: null };
+            lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, hydrogens: null };
 
             return;
         }
@@ -1498,7 +1543,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             return;
         }
         loadData(committedBiln);
-    }, [committedBiln, isActive, isShowingAtomIndices, phValue, generate3D]);
+    }, [committedBiln, isActive, isShowingAtomIndices, phValue, isProtonated, generate3D]);
 
     useEffect(() => {
         if (!isActive) return;
@@ -1542,11 +1587,11 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     // Suppress during resume — the restored conformer matches the restored inputs.
     const is3DStale = !autoSync3D
         && !suppressAutoConformerAfterResumeRef.current
-        && !!committedBiln
-        && lastGeneratedInputs.biln != null
-        && (lastGeneratedInputs.biln !== committedBiln
-            || lastGeneratedInputs.ss !== ssSignatureForGen
-            || lastGeneratedInputs.ph !== phValue);
+        && isGenerationStale(lastGeneratedInputs, {
+            biln: committedBiln,
+            ss: ssSignatureForGen,
+            hydrogens: currentHydrogenSignature,
+        });
 
     const generateBtnTooltip = effectiveAnyScaffoldEnabled
         ? 'Scaffold mapping is enabled: use "Generate 3D" to update the conformer.'
@@ -1557,7 +1602,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                 : structureLoading
                     ? 'Generation already in progress.'
                     : is3DStale
-                        ? 'Sequence or constraints changed since last generation \u2014 click to update.'
+                        ? 'Sequence, constraints, protonation or hydrogens changed since last generation \u2014 click to update.'
                         : 'Generate a single 3D conformer as a starting point for downstream computational workflows (docking, MD, minimization).';
 
     // Keep UI seq count in sync with committed BILN
@@ -1581,6 +1626,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
         // Reset global parameters
         setPhValue(DEFAULT_PH_VALUE);
+        setIsProtonated(DEFAULT_IS_PROTONATED);
+        setHydrogens3D(DEFAULT_HYDROGENS);
 
         // Clear editor + derived committed state
         setBilnValue('');
@@ -1593,7 +1640,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         setStructureOutput({ pdb: '', mmcif: '', xyz: '', sdf3d: '', mol2_tripos: '', pdbqt: '' });
 
         // Reset “last generated” guard so next paste triggers generation normally
-        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, ph: null };
+        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, hydrogens: null };
 
         // Clear scaffold (also makes autoSync3D = true again because effectiveAnyScaffoldEnabled becomes false)
         handleClearScaffold();
@@ -1988,6 +2035,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                         resizeBarRef={resizeBarRef}
                         ph={phValue}
                         onChangePh={(next) => setPhValue(next)}
+                        isProtonated={isProtonated}
+                        onChangeProtonated={(next) => setIsProtonated(!!next)}
                         // Global scaffold props
                         scaffoldTemplate={scaffoldTemplate}
                         onUploadScaffoldFile={uploadScaffoldFile}
@@ -2802,6 +2851,36 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                                     fontSize: 13,
                                                     fontWeight: autoSync3D ? 500 : 400,
                                                     transition: 'all 0.3s ease'
+                                                },
+                                            }}
+                                        />
+                                    </Tooltip>
+
+                                    <Tooltip
+                                        title={hydrogens3D
+                                            ? 'Hydrogens are kept in the 3D output (PDB, SDF, MOL2…). Turn off for heavy atoms only.'
+                                            : 'Hydrogens are removed from the 3D output. Turn on to keep them.'}
+                                        arrow
+                                        placement="top"
+                                    >
+                                        <FormControlLabel
+                                            control={
+                                                <span>
+                                                    <Switch
+                                                        size="small"
+                                                        checked={hydrogens3D}
+                                                        onChange={(_, checked) => setHydrogens3D(!!checked)}
+                                                        inputProps={{ 'aria-label': 'keep hydrogens in the 3D output' }}
+                                                    />
+                                                </span>
+                                            }
+                                            label="Hydrogens"
+                                            sx={{
+                                                m: 0,
+                                                color: hydrogens3D ? 'primary.main' : 'text.secondary',
+                                                '& .MuiFormControlLabel-label': {
+                                                    fontSize: 13,
+                                                    fontWeight: hydrogens3D ? 500 : 400,
                                                 },
                                             }}
                                         />

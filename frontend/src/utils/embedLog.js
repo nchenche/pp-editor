@@ -41,6 +41,7 @@ const NOTICE_LABELS = {
     ss_segment_dropped: 'Secondary-structure segment dropped',
     ss_no_segment_kept: 'No secondary-structure segment kept',
     ss_conformer_reflected: 'Mirror image corrected',
+    protonation_failed: 'Protonation failed (neutral form used)',
 };
 
 const SS_DROP_REASONS = {

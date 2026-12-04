@@ -8,6 +8,7 @@ import {
     Tooltip,
     Button,
     Slider,
+    Switch,
     Dialog,
     DialogTitle,
     DialogContent,
@@ -87,9 +88,11 @@ export default function BilnEditorInterface({
     canLink = true,
     canUnlink = true,
 
-    // Environment parameter (UI-only for now)
+    // Environment parameters: pH and protonation (2D, 1D exports and 3D)
     ph: phProp,
     onChangePh,
+    isProtonated = true,
+    onChangeProtonated,
 
     // Global constraint system mode
     constraintMode = 'ss',
@@ -787,6 +790,21 @@ export default function BilnEditorInterface({
                             color: 'text.secondary',
                         }}
                     >
+                        <Tooltip
+                            title={isProtonated
+                                ? 'Protonation at the chosen pH (2D, SMILES/InChI and 3D). Turn off for the neutral form.'
+                                : 'Neutral form (no protonation). Turn on to protonate at the chosen pH.'}
+                            arrow
+                        >
+                            <Switch
+                                size="small"
+                                checked={!!isProtonated}
+                                onChange={(_, checked) => onChangeProtonated?.(!!checked)}
+                                disabled={typeof onChangeProtonated !== 'function'}
+                                inputProps={{ 'aria-label': 'protonation at the chosen pH' }}
+                                sx={{ ml: -0.75, mr: -0.5 }}
+                            />
+                        </Tooltip>
                         <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1 }}>
                             pH
                         </Typography>
@@ -797,6 +815,7 @@ export default function BilnEditorInterface({
                             value={phDraft}
                             onChange={handlePhChange}
                             onChangeCommitted={handlePhChangeCommitted}
+                            disabled={!isProtonated}
                             aria-label="pH"
                             // valueLabelDisplay="auto"
                             // valueLabelFormat={(v) => Number(v).toFixed(1)}
@@ -833,6 +852,7 @@ export default function BilnEditorInterface({
                                 textAlign: 'right',
                                 fontFamily: 'monospace',
                                 color: 'text.secondary',
+                                opacity: isProtonated ? 1 : 0.5,
                             }}
                         >
                             {Number(phDraft).toFixed(1)}
