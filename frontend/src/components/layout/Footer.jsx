@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import DataPolicyDialog from '../common/DataPolicyDialog';
 import ContactDialog from '../common/ContactDialog';
@@ -111,7 +112,9 @@ function Footer() {
 
         {/* ── Right: version + policy ─────────────────────────────────── */}
         <div className="flex items-center gap-2 shrink-0" style={{ fontSize: '0.75rem' }}>
-          <span
+          <Link
+            to="/whats-new"
+            title="What's new in this version"
             style={{
               border: `1px solid ${shell.border}`,
               borderRadius: 4,
@@ -119,10 +122,12 @@ function Footer() {
               fontFamily: 'monospace',
               fontSize: '0.7rem',
               color: shell.textMuted,
+              textDecoration: 'none',
             }}
+            {...linkHoverHandlers}
           >
             v{APP_VERSION}
-          </span>
+          </Link>
           <span style={{ opacity: 0.4 }}>·</span>
           <button
             type="button"

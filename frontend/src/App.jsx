@@ -10,6 +10,7 @@ import PersonalMonomers from './pages/admin/PersonalMonomers';
 import PublicMonomers from './pages/admin/PublicMonomers';
 import AnalyticsDashboard from './pages/admin/AnalyticsDashboard';
 import Documentation from './pages/Documentation';
+import WhatsNew from './pages/WhatsNew';
 import SubmitPublicMonomers from './pages/SubmitPublicMonomers';
 import './App.css'
 
@@ -164,6 +165,14 @@ function AppRoutes() {
               </Box>
             }
           />
+          <Route
+            path="/whats-new"
+            element={
+              <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+                <WhatsNew />
+              </Box>
+            }
+          />
           <Route path="*" element={<Navigate to="/documentation" replace />} />
         </Routes>
       </Box>
@@ -239,6 +248,14 @@ function AppRoutes() {
           }
         />
         <Route
+          path="/whats-new"
+          element={
+            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+              <WhatsNew />
+            </Box>
+          }
+        />
+        <Route
           path="/admin/analytics"
           element={
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
@@ -261,6 +278,10 @@ function App() {
       {
         to: '/documentation',
         text: 'Documentation'
+      },
+      {
+        to: '/whats-new',
+        text: "What's new"
       }
     ]
     : [
@@ -281,6 +302,10 @@ function App() {
     {
       to: '/documentation',
       text: 'Documentation'
+    },
+    {
+      to: '/whats-new',
+      text: "What's new"
     }
     ];
 
