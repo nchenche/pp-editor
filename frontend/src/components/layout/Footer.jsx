@@ -4,6 +4,7 @@ import DataPolicyDialog from '../common/DataPolicyDialog';
 import ContactDialog from '../common/ContactDialog';
 import { useShellTheme } from '../../theme/ShellThemeProvider';
 import { APP_VERSION } from '../../config';
+import { copyrightYears } from '../../utils/copyright';
 
 /* ── Logo map keyed by mode ─────────────────────────────────────────────── */
 const LOGOS = {
@@ -84,7 +85,7 @@ function Footer() {
         {/* ── Center: copyright & affiliation ─────────────────────────── */}
         <div className="flex flex-col items-center text-center leading-tight" style={{ fontSize: '0.75rem' }}>
           <span>
-            © 2025 PEP-EDIT -{' '}
+            © {copyrightYears()} PEP-EDIT -{' '}
             <ExtLink href="https://bfa.u-pariscite.fr/rpbs/" style={linkStyle} {...linkHoverHandlers}>
               RPBS Platform
             </ExtLink>

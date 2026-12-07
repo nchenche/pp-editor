@@ -6,7 +6,8 @@ const API_DB_URL = `${API_BASE_URL}/api/db`;
 const API_URL = `${API_BASE_URL}/api`;
 const API_MAIL_URL = import.meta.env.VITE_API_MAIL_URL || `${API_BASE_URL}/api/mail`;
 
-const APP_VERSION = import.meta.env.VITE_APP_VERSION || '1.0.0';
+// Injected at build time from package.json (vite.config.js `define`).
+const APP_VERSION = __APP_VERSION__;
 
 /** Default database name. Change this value to target a different backend DB (e.g. 'test_db'). */
 const DB_NAME = import.meta.env.VITE_DB_NAME || 'pepedit';
