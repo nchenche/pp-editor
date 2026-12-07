@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildBilnFromRowMonomerLists, deriveSeqCount, decomposeBiln } from '../bilnUtils';
+import { buildBilnFromRowMonomerLists, deriveSeqCount, decomposeBiln, shapeConstraintsToBiln } from '../bilnUtils';
 
 describe('buildBilnFromRowMonomerLists', () => {
     it('drops empty rows (no consecutive ..)', () => {
@@ -34,5 +34,21 @@ describe('decomposeBiln', () => {
         const { tokens, seps } = decomposeBiln('A-B.C');
         expect(tokens).toEqual(['A', 'B', 'C']);
         expect(seps).toEqual(['-', '.']);
+    });
+});
+describe('shapeConstraintsToBiln', () => {
+    it('gives one entry per residue of the new BILN before the editor reshapes its state', () => {
+        // Cleared editor ([]), then a 4-residue sequence: same shape as after the reshape effect.
+        expect(shapeConstraintsToBiln([], 'W-A-K-E')).toEqual([['-', '-', '-', '-']]);
+    });
+
+    it('keeps constraints by position, pads, truncates and shapes each chain', () => {
+        expect(shapeConstraintsToBiln([['H', 'H', 'H']], 'A-A-A-A')).toEqual([['H', 'H', 'H', '-']]);
+        expect(shapeConstraintsToBiln([['H', 'E', 'H']], 'A-A')).toEqual([['H', 'E']]);
+        expect(shapeConstraintsToBiln([['h', 'x']], 'C(1,3)-A.C(1,3)-G')).toEqual([['H', '-'], ['-', '-']]);
+    });
+
+    it('is empty for an empty BILN', () => {
+        expect(shapeConstraintsToBiln([['H']], '')).toEqual([]);
     });
 });

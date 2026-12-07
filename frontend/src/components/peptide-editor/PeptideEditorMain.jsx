@@ -46,6 +46,7 @@ import {
     reconcileActiveSeqIdx,
     analyzeBiln,
     getSequences,
+    shapeConstraintsToBiln,
 } from '../../../src/utils/bilnUtils';
 
 import { Box, Paper, Typography, FormControlLabel, Switch, Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, Snackbar, Alert, Menu, ListItemIcon, ListItemText } from '@mui/material';
@@ -814,7 +815,6 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             .join('')
     ), [ALLOWED_SS]);
 
-    const secstructString = useMemo(() => flattenSecstruct(constraintsBySeq), [constraintsBySeq, flattenSecstruct]);
 
     // Scaffold /template handling
     const {
@@ -1007,12 +1007,9 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
                     // Snapshot the resumed inputs so the stale-3D indicator starts clean
                     // but transitions to "Update 3D" when the user edits.
-                    const resumedSs = hasSsConstraints
-                        ? (ssConstraints || []).flat().map(c => {
-                            const ch = (c || '-').toString().toUpperCase();
-                            return (ch === 'H' || ch === 'E' || ch === '-') ? ch : '-';
-                        }).join('')
-                        : '';
+                    const resumedSs = flattenSecstruct(
+                        shapeConstraintsToBiln(hasSsConstraints ? ssConstraints : [], biln, ALLOWED_SS),
+                    );
                     setLastGeneratedInputs({
                         biln,
                         ss: resumedSs,
@@ -1050,6 +1047,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         phValue,
         isProtonated,
         hydrogens3D,
+        flattenSecstruct,
+        ALLOWED_SS,
     ]);
 
     const isTemplateMode = constraintMode === 'template';
@@ -1219,9 +1218,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         }
     }, [bilnValue, helm, sdf, smiles, inchi, inchikey, structurePDB, structureOutput, onOutputChange]);
 
+    // SS constraints shaped to the committed BILN, so a generation started before the 2D
+    // depiction returns (and the reshape effect runs) already uses the final shape; otherwise
+    // the reshape changes the signature and auto sync starts a second, identical job.
+    const ssConstraintsForGen = useMemo(
+        () => shapeConstraintsToBiln(constraintsBySeq, committedBiln, ALLOWED_SS),
+        [constraintsBySeq, committedBiln, ALLOWED_SS],
+    );
     const ssSignatureForGen = useMemo(() => {
-        return constraintMode === 'ss' ? secstructString : '';
-    }, [constraintMode, secstructString]);
+        return constraintMode === 'ss' ? flattenSecstruct(ssConstraintsForGen) : '';
+    }, [constraintMode, ssConstraintsForGen, flattenSecstruct]);
 
     const canGenerate3D = useMemo(() => {
         if (!committedBiln) return false;
@@ -1306,7 +1312,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                     embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, TEMPLATE_ENDPOINT),
                 });
             } else {
-                const constraintsForGen = constraintMode === 'ss' ? constraintsBySeq : null;
+                const constraintsForGen = constraintMode === 'ss' ? ssConstraintsForGen : null;
                 generate3D(biln, constraintsForGen, {
                     requestParams,
                     embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, CONFORMER_ENDPOINT),
@@ -1314,7 +1320,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             }
         },
         // FIX deps: structureOutput wasn’t used; constraintsBySeq + structurePDB are the relevant ones
-        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, isProtonated, hydrogens3D, normalizeBilnForGen, constraintMode, embeddingOptionsSchema, embeddingOptionsSettings],
+        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, ssConstraintsForGen, phValue, isProtonated, hydrogens3D, normalizeBilnForGen, constraintMode, embeddingOptionsSchema, embeddingOptionsSettings],
     );
 
     const handleAutoSyncChange = useCallback(
