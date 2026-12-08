@@ -765,8 +765,8 @@ const Documentation = () => {
                     </P>
 
                     <Alert severity="info" sx={{ mb: 2 }}>
-                        The header bar at the top provides navigation between the three main pages (<strong>Design peptide</strong>,{" "}
-                        <strong>My monomers</strong>, <strong>Documentation</strong>), a theme toggle (light/dark), a contact access, and session management
+                        The header bar at the top provides navigation between the main pages (<strong>Design peptide</strong>,{" "}
+                        <strong>My monomers</strong>, <strong>Documentation</strong>, <strong>What&apos;s new</strong>), a theme toggle (light/dark), a contact access, and session management
                         controls (see <MUILink href="#sessions">Sessions</MUILink>).
                     </Alert>
 
@@ -1796,7 +1796,7 @@ const Documentation = () => {
 
                     <P>
                         <strong>Browsing and searching</strong><br />
-                        The library contains all public monomers (324 as of v1.0.0) plus any personal monomers from your
+                        The library contains all public monomers plus any personal monomers from your
                         session. Two ways to find what you need:
                     </P>
                     <Ul>

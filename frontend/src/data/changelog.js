@@ -10,8 +10,35 @@
 const CHANGELOG = [
     {
         version: '2.0.0',
-        date: null,
+        date: '2026-12-08',
         api: '2.0.0',
+        highlights: [
+            {
+                title: 'Protonation and hydrogens',
+                text: 'A Protonation switch protonates the peptide at the pH you set (or keeps the neutral form), and a Hydrogens switch delivers 3D files with or without hydrogens. PDB files now follow wwPDB atom naming with hydrogens inside their residue, so AmberTools tleap and GROMACS pdb2gmx read them directly.',
+            },
+            {
+                title: 'Steadier 3D viewer',
+                text: 'Changing the representation or the opacity no longer moves the camera, a re-run keeps the view mode and the reports, new conformers are framed without flicker, and a newly loaded template is brought into view even with the camera locked.',
+            },
+            {
+                title: 'Safer template loading',
+                text: 'A template whose atoms clash is accepted and the clashes are reported, instead of the upload being refused. A failed upload or PDB-id fetch keeps the template you already had.',
+            },
+            {
+                title: 'One 3D job per change',
+                text: 'With Auto sync on, changing the sequence starts a single 3D job instead of two.',
+            },
+            {
+                title: 'Versions and this page',
+                text: "The footer now shows the version you are using and links to this What's new page, which lists every release. The server versions are shown below.",
+            },
+        ],
+    },
+    {
+        version: '1.0.0',
+        date: '2026-12-02',
+        api: '1.0.0',
         highlights: [
             {
                 title: 'More reliable 3D generation',
@@ -28,10 +55,6 @@ const CHANGELOG = [
             {
                 title: 'Template atoms kept',
                 text: 'When a template residue only lacks a few atoms (for example the C-terminal OXT), every atom it has is kept and only the missing ones are placed, so unchanged side chains stay where the template puts them.',
-            },
-            {
-                title: 'Protonation and hydrogens',
-                text: 'A Protonation switch protonates the peptide at the pH you set (or keeps the neutral form), and a Hydrogens switch delivers 3D files with or without hydrogens. PDB files now follow wwPDB atom naming with hydrogens inside their residue, so AmberTools tleap and GROMACS pdb2gmx read them directly.',
             },
         ],
     },
