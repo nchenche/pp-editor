@@ -128,6 +128,24 @@ export function setMonomerSequences(bilnValue, monomers) {
 }
 
 /**
+ * Shape per-chain secondary-structure constraints to the residues of `biln`: one entry per
+ * residue, existing values kept by position, missing ones `'-'`, values outside `allowed` → `'-'`.
+ * Same result as the editor's reshape effect, which only runs once the 2D depiction returns.
+ */
+export function shapeConstraintsToBiln(constraintsBySeq, biln, allowed = new Set(['H', 'E', 'C', 'T', '-'])) {
+    return getSequences(biln).map((seq, i) => {
+        const len = seq.split('-').length;
+        const existing = Array.isArray(constraintsBySeq?.[i]) ? constraintsBySeq[i] : [];
+        const out = new Array(len);
+        for (let j = 0; j < len; j++) {
+            const v = (existing[j] || '-').toString().toUpperCase();
+            out[j] = allowed.has(v) ? v : '-';
+        }
+        return out;
+    });
+}
+
+/**
  * Reconcile activeSeqIdx when seq count changes
  * - If newCount is 0, return null
  * - If prevIdx is null or <0, return 0

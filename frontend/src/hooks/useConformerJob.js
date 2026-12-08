@@ -24,6 +24,8 @@ import { setConformerJobInputsInStorage } from '../utils/conformerJobInputsStora
 import { getSessionId } from '../utils/sessionApi';
 
 import { formatConformerJobProgressMessage } from '../utils/conformerJobProgress';
+import { EMBED_LOG_POLL_INTERVAL_MS, readLiveEmbedding, summarizeEmbedCalls } from '../utils/embedLog';
+import { useEmbedLog } from './useEmbedLog';
 
 import { trackConformerGeneration } from '../utils/analyticsApi';
 
@@ -515,7 +517,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
   );
 
   const start = useCallback(
-    async ({ biln, ssConstraints, embedParams, requestParams, ownerId: ownerIdOverride, sessionId: sessionIdOverride, endpoint, extraBody } = {}) => {
+    async ({ biln, ssConstraints, embedParams, embeddingOptions, requestParams, ownerId: ownerIdOverride, sessionId: sessionIdOverride, endpoint, extraBody } = {}) => {
       if (!biln || !String(biln).trim()) {
         setJobIdAndPersist(null);
         return null;
@@ -553,6 +555,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
         biln,
         ssConstraints: ssConstraints ?? null,
         embedParams: embedParams ?? undefined,
+        embeddingOptions: embeddingOptions ?? undefined,
         requestParams: requestParams ?? undefined,
         ownerId: ownerIdOverride ?? startSessionId ?? undefined,
         sessionId: startSessionId ?? undefined,
@@ -573,6 +576,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
               biln: payload.biln,
               ss_constraints: payload.ssConstraints ?? null,
               embed_params: payload.embedParams ?? undefined,
+              embedding_options: payload.embeddingOptions ?? undefined,
               owner_id: payload.ownerId ?? undefined,
               session_id: payload.sessionId ?? undefined,
             };
@@ -580,6 +584,9 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
 
           const body = payload.extraBody && typeof payload.extraBody === 'object' ? { ...payload.extraBody } : {};
           if (!('biln' in body) || !body.biln) body.biln = payload.biln;
+          if (!Object.prototype.hasOwnProperty.call(body, 'embedding_options') && payload.embeddingOptions !== undefined) {
+            body.embedding_options = payload.embeddingOptions;
+          }
           return body;
         })();
 
@@ -589,6 +596,7 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
               biln: payload.biln,
               ssConstraints: payload.ssConstraints,
               embedParams: payload.embedParams,
+              embeddingOptions: payload.embeddingOptions,
               requestParams: payload.requestParams,
               ownerId: payload.ownerId,
               sessionId: payload.sessionId,
@@ -619,6 +627,9 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
 
           if (!Object.prototype.hasOwnProperty.call(body, 'embed_params') && payload.embedParams !== undefined) {
             body.embed_params = payload.embedParams;
+          }
+          if (!Object.prototype.hasOwnProperty.call(body, 'embedding_options') && payload.embeddingOptions !== undefined) {
+            body.embedding_options = payload.embeddingOptions;
           }
 
           return startAsyncJob({
@@ -883,6 +894,31 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
   const mappingRaw = lastEmbeddingProgress?.raw ?? null;
   const isActive = !!jobId && (state === 'queued' || state === 'running');
 
+  // Live embedding details (pipeline mode, fragment, attempt, last call's failure counts).
+  const [liveEmbedding, setLiveEmbedding] = useState(null);
+  useEffect(() => {
+    setLiveEmbedding(null);
+  }, [jobId]);
+  useEffect(() => {
+    setLiveEmbedding((prev) => readLiveEmbedding(progress?.raw, prev));
+  }, [progress]);
+
+  // Embedding log: polled with since_seq while the job runs, fetched once more when it ends.
+  const [embedLogJobId, setEmbedLogJobId] = useState(null);
+  useEffect(() => {
+    if (jobId && state === 'running' && embedLogJobId !== jobId) setEmbedLogJobId(jobId);
+  }, [embedLogJobId, jobId, state]);
+  const { log: embedLog } = useEmbedLog({
+    jobId,
+    enabled: !!jobId && embedLogJobId === jobId,
+    live: state === 'running',
+    dbName,
+    sessionId: effectiveSessionId,
+    baseUrlOverride,
+    initialDelayMs: EMBED_LOG_POLL_INTERVAL_MS,
+  });
+  const embedLogCounts = useMemo(() => (embedLog ? summarizeEmbedCalls(embedLog.entries) : null), [embedLog]);
+
   useEffect(() => {
     if (!jobId) return;
     if (!progressMessage) return;
@@ -907,6 +943,9 @@ export function useConformerJob({ dbName = DB_NAME, sessionId = null, ownerId = 
     mappingMessage,
     mappingRaw,
     progressLog,
+    liveEmbedding,
+    embedLog,
+    embedLogCounts,
     resultRef,
     error,
     errorType,

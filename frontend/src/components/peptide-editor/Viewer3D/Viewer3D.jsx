@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react';
 
 import { useMolstarPlugin } from '../../../hooks/useMolstarPlugin';
 import { useMolstarStructure } from '../../../hooks/useMolstarStructure';
@@ -8,10 +8,39 @@ import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/st
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 import { StateSelection } from 'molstar/lib/mol-state/state/selection';
 import { Script } from 'molstar/lib/mol-script/script';
-import { StructureSelection } from 'molstar/lib/mol-model/structure';
+import { Structure, StructureSelection } from 'molstar/lib/mol-model/structure';
 import { StructureElement, StructureProperties, Bond } from 'molstar/lib/mol-model/structure';
 import { getMappedTemplateResidues, groupResidueRuns } from '../../../utils/templateResidues';
+import { getTemplateChainDisplay } from '../../../utils/templateChains';
+import { ownCameraFraming } from '../../../utils/molstarCamera';
+import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state';
+import { TEMPLATE_FIT_THEME } from './molstar/templateFitColorTheme';
+import {
+    FIT_EMPHASIS_STICKS,
+    FIT_TEMPLATE_COLOR,
+    FIT_TEMPLATE_STICK_COLOR,
+    FIT_TEMPLATE_STICKS,
+    FIT_UNMEASURED_COLOR,
+    fitColorEntries,
+    fitEmphasisResidues,
+    fitHoverLine,
+    fitResidueIndex,
+    fitResidueKey,
+    fitPeptideRepParams,
+} from '../../../utils/templateFit';
 
+
+// Loci of the template chains `ids` (PDB author chain ids); null when none is present.
+function templateChainsLoci(data, ids) {
+    const sel = Script.getStructureSelection((Q) => Q.struct.generator.atomGroups({
+        'chain-test': Q.core.set.has([
+            Q.core.type.set(ids),
+            Q.struct.atomProperty.macromolecular.auth_asym_id(),
+        ]),
+    }), data);
+    const loci = StructureSelection.toLociWithSourceUnits(sel);
+    return StructureElement.Loci.isEmpty(loci) ? null : loci;
+}
 
 const Viewer3DInner = ({
     pdbFile,
@@ -26,6 +55,16 @@ const Viewer3DInner = ({
     templateVisible = false,
     templateOpacity = 0.25,
     templateMappings = null,
+    showOtherChains = false,
+    // View mode (Peptide / Both / Template): hide a structure without rebuilding its representations,
+    // so switching never moves the camera.
+    mainVisible = true,
+    templateHidden = false,
+    // Per-residue fit (result_ref.template_fit) and whether to show it (view Both).
+    templateFit = null,
+    fitActive = false,
+    // Opacity of the conformer in the Both view (0-1), on top of the per-representation opacity.
+    peptideOpacity = 1,
 
     hoveredMonomer,
     hoveredMonomerLabel,
@@ -45,6 +84,7 @@ const Viewer3DInner = ({
     const [representationAlphaByRep, setRepresentationAlphaByRep] = useState({});
     const [hoverLabel, setHoverLabel] = useState('');
     const [uiHoverLabel, setUiHoverLabel] = useState('');
+    const [fitHoverText, setFitHoverText] = useState('');
     const hasWebGL2 = useMemo(() => {
         if (typeof document === 'undefined') return true;
         try {
@@ -58,6 +98,24 @@ const Viewer3DInner = ({
     const { pluginRef, canvasRef, containerRef, pluginInitialized, error: pluginError } = useMolstarPlugin({
         backgroundColor: background,
     });
+    const showFit = !!fitActive && !!templateFit;
+    const fitEntries = useMemo(() => (showFit ? fitColorEntries(templateFit) : []), [showFit, templateFit]);
+    const fitKey = useMemo(() => fitEntries.map(([k, c]) => `${k}=${c}`).join(','), [fitEntries]);
+    const fitThemeParams = useMemo(
+        () => (showFit ? { entries: fitEntries, fallback: FIT_UNMEASURED_COLOR } : null),
+        [showFit, fitEntries],
+    );
+    const fitIndex = useMemo(() => (showFit ? fitResidueIndex(templateFit) : new Map()), [showFit, templateFit]);
+    const fitEmphasis = useMemo(() => (showFit ? fitEmphasisResidues(templateFit) : []), [showFit, templateFit]);
+    const fitEmphasisSig = useMemo(() => fitEmphasis.map((r) => r.key).join(','), [fitEmphasis]);
+    const peptideAlpha = Number.isFinite(Number(peptideOpacity)) ? Math.min(1, Math.max(0, Number(peptideOpacity))) : 1;
+    const peptideRepParams = useMemo(
+        () => fitPeptideRepParams({
+            reps: enabledRepresentations, alphaByRep: representationAlphaByRep, peptideOpacity: peptideAlpha, showFit,
+        }),
+        [enabledRepresentations, representationAlphaByRep, peptideAlpha, showFit],
+    );
+
     const {
         structure,
         loading: structureLoading,
@@ -69,25 +127,63 @@ const Viewer3DInner = ({
         loadFromURL,
     } = useMolstarStructure(pluginRef, {
         enabledRepresentations,
-        defaultColorScheme: colorScheme,
+        // In the Both view with a fit, the conformer is coloured by its fit on the template.
+        defaultColorScheme: showFit ? TEMPLATE_FIT_THEME : colorScheme,
+        colorThemeParams: fitThemeParams,
+        colorThemeKey: fitKey,
         labelsEnabled,
-        representationAlphaByRep,
+        representationAlphaByRep: peptideRepParams.alphaByRep,
+        typeParamsByRep: peptideRepParams.typeParamsByRep,
         tagPrefix: 'main',
         lockCamera,
+        // Each new conformer is framed when it would be out of view (smart framing, also when locked).
+        autoFrame: true,
     });
 
+    // Setup view: all chains until one is chosen; then the chosen chain(s) only (drawn by the
+    // active-chain layer below), plus the whole template faint when "show other chains" is on.
+    const templateChainDisplay = useMemo(
+        () => getTemplateChainDisplay({ mappings: templateMappings, showOtherChains }),
+        [templateMappings, showOtherChains],
+    );
+    const templateDrawAll = templateChainDisplay.drawAll;
+    const templateAllFaint = templateChainDisplay.allFaint;
+
     const templateEnabledReps = useMemo(() => {
-        if (!templateVisible) return [];
+        if (!templateVisible || !templateDrawAll) return [];
         return ['cartoon', 'line'];
-    }, [templateVisible]);
+    }, [templateVisible, templateDrawAll]);
 
     const templateAlphaByRep = useMemo(() => {
         const base = Math.min(1, Math.max(0, Number(templateOpacity) || 0));
+        const scale = templateAllFaint ? 0.35 : 1;
         return {
-            cartoon: base,
-            line: Math.min(1, base * 0.85),
+            cartoon: base * scale,
+            line: Math.min(1, base * 0.85 * scale),
         };
-    }, [templateOpacity]);
+    }, [templateOpacity, templateAllFaint]);
+
+    // A newly loaded template is focused once drawn, even with the camera locked: loading a template
+    // is a request to see it (a conformer elsewhere would otherwise leave it off-screen). Target: the
+    // chosen chains, else the whole template. Later chain choices follow the lock (effect below).
+    const templateChainsSigRef = useRef('');
+    const templateShownRef = useRef(null);
+    const lastChainFocusKeyRef = useRef(null);
+    const handleTemplateShown = useCallback((structureSO) => {
+        const plugin = pluginRef.current;
+        const data = structureSO?.cell?.obj?.data;
+        const ref = structureSO?.cell?.transform?.ref ?? null;
+        templateShownRef.current = ref;
+        if (!plugin || !data) return;
+        const sig = templateChainsSigRef.current;
+        lastChainFocusKeyRef.current = `${sig}@${ref ?? ''}`;
+        try {
+            const loci = (sig && templateChainsLoci(data, sig.split(','))) || Structure.toStructureElementLoci(data);
+            plugin.managers.camera.focusLoci(loci, { extraRadius: 2 });
+        } catch {
+            // ignore
+        }
+    }, [pluginRef]);
 
     const {
         structure: templateStructure,
@@ -99,6 +195,8 @@ const Viewer3DInner = ({
         labelsEnabled: { element: false, residue: false, chain: false },
         representationAlphaByRep: templateAlphaByRep,
         tagPrefix: 'template',
+        lockCamera,
+        onStructureShown: handleTemplateShown,
     });
 
     useMolstarSelection({
@@ -116,16 +214,42 @@ const Viewer3DInner = ({
         setUiHoverLabel(hoveredMonomerLabel ? String(hoveredMonomerLabel) : '');
     }, [hoveredMonomerLabel]);
 
+    // Fit line of the hovered conformer residue (refs: the hover handler is subscribed once).
+    const fitIndexRef = useRef(fitIndex);
+    fitIndexRef.current = fitIndex;
+    const templateRootRef = useRef(null);
+    templateRootRef.current = templateStructure?.cell?.obj?.data ?? null;
+
     // Bottom-right hover label inside the Mol* viewer.
     useEffect(() => {
         if (!pluginInitialized || !pluginRef.current) return;
         const plugin = pluginRef.current;
+
+        const rootOf = (s) => s?.root ?? s ?? null;
+        const updateFitHover = (loc, lociStructure) => {
+            try {
+                const index = fitIndexRef.current;
+                if (!loc || !index?.size || rootOf(lociStructure) === rootOf(templateRootRef.current)) {
+                    setFitHoverText('');
+                    return;
+                }
+                const key = fitResidueKey(
+                    StructureProperties.chain.auth_asym_id(loc),
+                    StructureProperties.residue.auth_seq_id(loc),
+                    StructureProperties.residue.pdbx_PDB_ins_code(loc),
+                );
+                setFitHoverText(fitHoverLine(index.get(key)));
+            } catch {
+                setFitHoverText('');
+            }
+        };
 
         const handleHover = (event) => {
             try {
                 const loci = event?.current?.loci;
                 if (!loci || loci.kind === 'empty-loci') {
                     setHoverLabel('');
+                    setFitHoverText('');
                     return;
                 }
 
@@ -145,6 +269,7 @@ const Viewer3DInner = ({
                     }
 
                     setHoverLabel(`${chain} ${String(comp).toUpperCase()} ${seq}`);
+                    updateFitHover(loc, loci.structure);
                     return;
                 }
 
@@ -172,10 +297,12 @@ const Viewer3DInner = ({
                         return;
                     }
                     setHoverLabel(`${chain} ${String(comp).toUpperCase()} ${seq}`);
+                    updateFitHover(loc, loci.structure);
                     return;
                 }
 
                 setHoverLabel('');
+                setFitHoverText('');
             } catch {
                 setHoverLabel('');
             }
@@ -206,9 +333,12 @@ const Viewer3DInner = ({
             if (!data) return;
 
             try {
+                // Template chains are addressed by PDB author chain id (as in the scaffold mappings).
                 const sel = Script.getStructureSelection((Q) => Q.struct.generator.atomGroups({
                     'chain-test': Q.core.rel.eq([
-                        Q.struct.atomProperty.macromolecular.label_asym_id(),
+                        target === 'template'
+                            ? Q.struct.atomProperty.macromolecular.auth_asym_id()
+                            : Q.struct.atomProperty.macromolecular.label_asym_id(),
                         chain,
                     ]),
                 }), data);
@@ -219,7 +349,7 @@ const Viewer3DInner = ({
                 // ignore
             }
         },
-        focusResidue: ({ target = 'main', chainId, seqId, icode, debug } = {}) => {
+        focusResidue: ({ target = 'main', chainId, seqId, icode, auth = false, debug } = {}) => {
             const plugin = pluginRef.current;
             if (!plugin) return;
 
@@ -235,7 +365,8 @@ const Viewer3DInner = ({
             try {
                 // Template residues are addressed with PDB author numbering (resid/icode from
                 // the backend residue model); the designed peptide keeps label numbering.
-                const isTemplate = target === 'template';
+                // `auth`: address the conformer by PDB author ids too (template-fit residues).
+                const isTemplate = target === 'template' || !!auth;
                 const ins = String(icode ?? '').trim();
                 const residueTest = (Q) => {
                     const P = Q.struct.atomProperty.macromolecular;
@@ -404,6 +535,36 @@ const Viewer3DInner = ({
         loadTemplateFromRawData(templatePdbRawData, 'pdb');
     }, [pluginInitialized, templateKey, templatePdbRawData, loadTemplateFromRawData, clearTemplateStructure]);
 
+    // The viewer alone moves the camera (utils/molstarCamera): Mol*'s automatic reset is off, so a
+    // representation or opacity change never re-frames the scene. New conformers and templates are
+    // framed by the structure hooks; "Lock camera" selects their policy and the chain-focus effect.
+    useEffect(() => {
+        if (!pluginInitialized) return undefined;
+        return ownCameraFraming(pluginRef.current?.canvas3d);
+    }, [pluginInitialized, pluginRef]);
+
+    // Peptide / Both / Template: hide or show whole structures (cell visibility, no scene rebuild).
+    // Re-applied when the state tree changes, so representations added later inherit the hidden state.
+    useEffect(() => {
+        const plugin = pluginRef.current;
+        if (!pluginInitialized || !plugin) return undefined;
+        const apply = () => {
+            const targets = [
+                [structure?.cell?.transform?.ref, !mainVisible],
+                [templateStructure?.cell?.transform?.ref, !!templateHidden],
+            ];
+            for (const [ref, hidden] of targets) {
+                if (!ref || !plugin.state.data.cells.has(ref)) continue;
+                const cells = StateSelection.select(StateSelection.Generators.byRef(ref).subtree(), plugin.state.data);
+                if (cells.every((c) => !!c.state.isHidden === hidden)) continue;
+                setSubtreeVisibility(plugin.state.data, ref, hidden);
+            }
+        };
+        apply();
+        const sub = plugin.state.data.events.changed.subscribe(apply);
+        return () => sub.unsubscribe();
+    }, [pluginInitialized, pluginRef, structure, templateStructure, mainVisible, templateHidden]);
+
     const templateMappedSig = useMemo(() => {
         const arr = Array.isArray(templateMappings) ? templateMappings : [];
         if (!templateVisible || !arr.length) return '';
@@ -432,6 +593,7 @@ const Viewer3DInner = ({
             .sort()
             .join(',');
     }, [templateMappings, templateVisible]);
+    templateChainsSigRef.current = templateActiveChainsSig;
 
     // Highlight the full PDB chains that have an enabled mapping.
     // Uses a warm muted gold that harmonizes with the mapped-residue amber but
@@ -447,6 +609,7 @@ const Viewer3DInner = ({
 
         const chainHighlightTag = 'template:active-chain';
         const chainRepTagCartoon = 'template:active-chain-rep:cartoon';
+        const chainRepTagLine = 'template:active-chain-rep:line';
 
         const removeTagInTemplate = async (tag) => {
             const sel = StateSelection.Generators.byRef(rootRef).subtree().withTag(tag);
@@ -464,6 +627,7 @@ const Viewer3DInner = ({
         const run = async () => {
             // Always clean up previous chain highlights.
             await removeTagInTemplate(chainRepTagCartoon);
+            await removeTagInTemplate(chainRepTagLine);
             await removeTagInTemplate(chainHighlightTag);
 
             if (!templateVisible) return;
@@ -507,20 +671,47 @@ const Viewer3DInner = ({
 
             // Warm muted gold — adjacent to the mapped-residue amber (0xffb300) but
             // desaturated and darker so it reads as a subtle halo rather than a clash.
-            const chainColorParams = { value: 0xc49a3c };
+            const chainColorParams = { value: showFit ? FIT_TEMPLATE_COLOR : 0xc49a3c };
 
             await plugin.builders.structure.representation.addRepresentation(
                 comp,
                 { type: 'cartoon', color: 'uniform', colorParams: chainColorParams, typeParams: { alpha: chainAlpha } },
                 { tag: chainRepTagCartoon },
             );
+            // With the base template hidden (setup view), the chosen chains also need the line
+            // representation the base template draws.
+            await plugin.builders.structure.representation.addRepresentation(
+                comp,
+                { type: 'line', color: 'uniform', typeParams: { alpha: Math.min(1, base * 0.85) } },
+                { tag: chainRepTagLine },
+            );
         };
 
         run().catch((e) => {
             console.warn('Mol* template active chain highlight failed:', e);
         });
-    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateActiveChainsSig, templateOpacity]);
+    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateActiveChainsSig, templateOpacity, showFit]);
 
+
+    // Camera follows a new chain choice (not on view-mode or opacity changes), unless locked. The
+    // template's own load is focused by handleTemplateShown once it is drawn.
+    useEffect(() => {
+        if (!pluginInitialized || !templateVisible || lockCamera || !templateActiveChainsSig) return;
+        const templateRef = templateStructure?.cell?.transform?.ref ?? null;
+        if (!templateRef || templateShownRef.current !== templateRef) return;
+        const data = templateStructure?.cell?.obj?.data;
+        const focusKey = `${templateActiveChainsSig}@${templateRef}`;
+        if (lastChainFocusKeyRef.current === focusKey) return;
+        lastChainFocusKeyRef.current = focusKey;
+        const plugin = pluginRef.current;
+        if (!data || !plugin) return;
+        try {
+            const loci = templateChainsLoci(data, templateActiveChainsSig.split(','));
+            if (loci) plugin.managers.camera.focusLoci(loci, { extraRadius: 2 });
+        } catch {
+            // ignore
+        }
+    }, [pluginInitialized, pluginRef, templateVisible, templateStructure, templateActiveChainsSig, lockCamera]);
 
     // Add a slightly stronger representation for the mapped residues on the template.
     useEffect(() => {
@@ -630,7 +821,7 @@ const Viewer3DInner = ({
             const mappedAlpha = Math.min(1, base + 0.35);
 
             // Use a uniform tint for mapped residues so highlights are visually consistent.
-            const mappedColorParams = { value: 0xffb300 };
+            const mappedColorParams = { value: showFit ? FIT_TEMPLATE_COLOR : 0xffb300 };
 
             await plugin.builders.structure.representation.addRepresentation(
                 comp,
@@ -638,9 +829,18 @@ const Viewer3DInner = ({
                 { tag: mappedRepTagCartoon },
             );
 
+            // Comparison with a fit: opaque dark sticks the thin conformer sticks do not hide;
+            // otherwise faint lines.
             await plugin.builders.structure.representation.addRepresentation(
                 comp,
-                { type: 'line', color: 'uniform', colorParams: mappedColorParams, typeParams: { alpha: Math.min(1, mappedAlpha * 0.85) } },
+                showFit
+                    ? {
+                        type: 'ball-and-stick',
+                        color: 'uniform',
+                        colorParams: { value: FIT_TEMPLATE_STICK_COLOR },
+                        typeParams: { ...FIT_TEMPLATE_STICKS, alpha: 1 },
+                    }
+                    : { type: 'line', color: 'uniform', colorParams: mappedColorParams, typeParams: { alpha: Math.min(1, mappedAlpha * 0.85) } },
                 { tag: mappedRepTagLine },
             );
         };
@@ -648,7 +848,63 @@ const Viewer3DInner = ({
         run().catch((e) => {
             console.warn('Mol* template mapped representation failed:', e);
         });
-    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateMappedSig, templateOpacity]);
+    }, [pluginInitialized, pluginRef, templateStructure, templateVisible, templateMappings, templateMappedSig, templateOpacity, showFit]);
+
+    // Rebuilt / edited residues of the conformer: ball-and-stick on top, coloured by fit.
+    useEffect(() => {
+        const plugin = pluginRef.current;
+        if (!pluginInitialized || !plugin || !structure) return;
+        const rootRef = structure?.cell?.transform?.ref;
+        if (!rootRef) return;
+        const tag = 'main:fit-emphasis';
+
+        const run = async () => {
+            const sel = StateSelection.Generators.byRef(rootRef).subtree().withTag(tag);
+            const cells = StateSelection.select(sel, plugin.state.data);
+            if (cells?.length) {
+                const builder = plugin.state.data.build();
+                for (let i = cells.length - 1; i >= 0; i--) {
+                    const ref = cells[i]?.transform?.ref;
+                    if (ref) builder.delete(ref);
+                }
+                await builder.commit();
+            }
+            if (!showFit || !fitEmphasis.length) return;
+
+            const P = MS.struct.atomProperty.macromolecular;
+            const residueTests = fitEmphasis.map((r) => {
+                const tests = [
+                    MS.core.rel.eq([P.auth_asym_id(), r.chain]),
+                    MS.core.rel.eq([P.auth_seq_id(), r.resnum]),
+                ];
+                if (r.icode) tests.push(MS.core.rel.eq([P.pdbx_PDB_ins_code(), r.icode]));
+                return MS.core.logic.and(tests);
+            });
+            const expr = MS.struct.generator.atomGroups({
+                'residue-test': residueTests.length === 1 ? residueTests[0] : MS.core.logic.or(residueTests),
+            });
+            const q = StructureSelectionQuery('Template fit: rebuilt or edited', expr, { tags: [tag] });
+            const comp = await plugin.builders.structure.tryCreateComponentFromSelection(
+                structure, q, 'main-fit-emphasis', { label: 'Rebuilt / edited', tags: [tag] },
+            );
+            if (!comp) return;
+            await plugin.builders.structure.representation.addRepresentation(
+                comp,
+                {
+                    type: 'ball-and-stick',
+                    color: TEMPLATE_FIT_THEME,
+                    colorParams: fitThemeParams,
+                    typeParams: { ...FIT_EMPHASIS_STICKS, alpha: peptideAlpha },
+                },
+                { tag: `${tag}:rep` },
+            );
+        };
+
+        run().catch((e) => {
+            console.warn('Mol* template fit emphasis failed:', e);
+        });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pluginInitialized, pluginRef, structure, showFit, fitEmphasisSig, fitKey, peptideAlpha]);
 
 
     const isDarkBackground = String(background).trim().toLowerCase() === 'dark';
@@ -713,6 +969,9 @@ const Viewer3DInner = ({
                         }}
                     >
                         {hoverLabel || uiHoverLabel}
+                        {hoverLabel && fitHoverText ? (
+                            <div data-testid="fit-hover-line" style={{ opacity: 0.9 }}>{fitHoverText}</div>
+                        ) : null}
                     </div>
                 )}
             </div>

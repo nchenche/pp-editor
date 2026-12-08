@@ -91,6 +91,7 @@ export async function startConformerJob({
   biln,
   ssConstraints,
   embedParams,
+  embeddingOptions,
   ownerId,
   sessionId,
   dbName = DB_NAME,
@@ -105,6 +106,8 @@ export async function startConformerJob({
     biln,
     ss_constraints: ssConstraints ?? null,
     embed_params: embedParams ?? undefined,
+    // Omitted when undefined (all defaults), so older servers keep working.
+    embedding_options: embeddingOptions ?? undefined,
     ...(ownerId ? { owner_id: ownerId } : {}),
     ...(effectiveSessionId ? { session_id: effectiveSessionId } : {}),
   };
@@ -132,6 +135,31 @@ export async function getConformerJob({ jobId, sessionId, dbName = DB_NAME, base
     },
   });
   // Use apiFetchNoOwner since we're explicitly providing session_id in query
+  return apiFetchNoOwner(url, { method: 'GET', signal });
+}
+
+/**
+ * URL of GET /api/core/molecules/conformer_jobs/<id>/embed_log (same db_name/session_id query as
+ * getConformerJob). `sinceSeq` returns only newer entries; `download` asks for a JSON attachment.
+ */
+export function getConformerJobEmbedLogUrl({ jobId, sinceSeq, download = false, sessionId, dbName = DB_NAME, baseUrlOverride } = {}) {
+  if (!jobId) throw new Error('Missing jobId');
+  const effectiveSessionId = sessionId ?? getSessionId();
+
+  return buildApiUrl(`/api/core/molecules/conformer_jobs/${encodeURIComponent(jobId)}/embed_log`, {
+    baseUrlOverride,
+    query: {
+      db_name: dbName,
+      ...(effectiveSessionId ? { session_id: effectiveSessionId } : {}),
+      ...(sinceSeq != null && Number.isFinite(Number(sinceSeq)) && Number(sinceSeq) > 0 ? { since_seq: Math.floor(Number(sinceSeq)) } : {}),
+      ...(download ? { download: 1 } : {}),
+    },
+  });
+}
+
+/** Embedding log of a job; with `sinceSeq`, only entries with a greater `seq` (live polling). */
+export async function getConformerJobEmbedLog({ jobId, sinceSeq, sessionId, dbName = DB_NAME, baseUrlOverride, signal } = {}) {
+  const url = getConformerJobEmbedLogUrl({ jobId, sinceSeq, sessionId, dbName, baseUrlOverride });
   return apiFetchNoOwner(url, { method: 'GET', signal });
 }
 

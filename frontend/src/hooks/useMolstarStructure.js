@@ -14,6 +14,12 @@ import { cameraProject } from "molstar/lib/mol-canvas3d/camera/util";
 import { transformDirectionArray } from "molstar/lib/mol-geo/util";
 import { ChainIdColorThemeProvider } from 'molstar/lib/mol-theme/color/chain-id';
 import { ElementSymbolColorThemeProvider } from 'molstar/lib/mol-theme/color/element-symbol';
+import {
+    FRAME_DURATION_MS,
+    FRAME_EXTRA_RADIUS,
+    cameraView,
+    conformerFramingDecision,
+} from '../utils/cameraFraming';
 
 
 /* Molstar programmatical access to some functionalities
@@ -105,6 +111,19 @@ export function useMolstarStructure(pluginRef, {
     representationAlphaByRep = null,
     tagPrefix = 'ui',
     lockCamera = false,
+    // Params for a custom colour theme (e.g. the template-fit theme), with a key that changes when
+    // they do (the params themselves are not compared).
+    colorThemeParams = null,
+    colorThemeKey = '',
+    // Extra Mol* typeParams per representation type (e.g. thinner sticks), merged with the alpha.
+    typeParamsByRep = null,
+    // Frame each newly loaded structure when needed (utils/cameraFraming); `lockCamera` selects the
+    // locked policy. For the main structure only. With autoFrame or onStructureShown the caller must
+    // keep Mol*'s automatic camera reset off (utils/molstarCamera.ownCameraFraming).
+    autoFrame = false,
+    // Called once each newly loaded structure is drawn (previous one removed), with Mol*'s
+    // automatic camera reset still suspended: the caller moves the camera (e.g. template focus).
+    onStructureShown = null,
 } = {}) {
     const [structure, setStructure] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -115,35 +134,26 @@ export function useMolstarStructure(pluginRef, {
     const dataRootRef = useRef(null);
     const loadReqIdRef = useRef(0);
 
-    // Helper: capture camera snapshot if lockCamera is enabled
-    const captureCamera = useCallback(() => {
-        if (!lockCamera || !pluginRef.current?.canvas3d?.camera?.getSnapshot) return null;
-        try {
-            return pluginRef.current.canvas3d.camera.getSnapshot();
-        } catch {
-            return null;
-        }
-    }, [lockCamera, pluginRef]);
+    const lockCameraRef = useRef(lockCamera);
+    lockCameraRef.current = lockCamera;
+    const onShownRef = useRef(onStructureShown);
+    onShownRef.current = onStructureShown;
+    // This hook moves the camera itself on a new structure (Mol*'s automatic reset is suspended).
+    const ownsFraming = autoFrame || !!onStructureShown;
+    // Swap of the last load: the previous data root, deleted only once the new structure has its
+    // representations (no empty frame in between), and the view before the load (autoFrame).
+    const pendingOldRootRef = useRef(null);
+    const pendingFrameRef = useRef(null);
 
-    // Helper: restore camera snapshot after structure load
-    const restoreCamera = useCallback((snapshot) => {
-        if (!snapshot || !pluginRef.current?.managers?.camera?.setSnapshot) return;
-        try {
-            pluginRef.current.managers.camera.setSnapshot(snapshot, 0);
-        } catch {
-            // ignore
-        }
-    }, [pluginRef]);
-
-    // Always use latest representation/color scheme (in case they are made dynamic)
+    // Parse and build the structure; the caller publishes it (unless a newer load superseded it).
     const processStructureData = useCallback(async (fileData, format) => {
-        if (!pluginRef.current) return;
+        if (!pluginRef.current) return null;
         const plugin = pluginRef.current;
         const trajectorySO = await plugin.builders.structure.parseTrajectory(fileData, format);
         const modelSO = await plugin.builders.structure.createModel(trajectorySO);
         const structureSO = await plugin.builders.structure.createStructure(modelSO);
-        setStructure(structureSO);
         await applyStyle(plugin);
+        return structureSO;
     }, [pluginRef]);
 
     const deleteSubtreeByRef = useCallback(async (rootRef) => {
@@ -173,6 +183,9 @@ export function useMolstarStructure(pluginRef, {
 
         const prevRoot = dataRootRef.current;
         dataRootRef.current = null;
+        const pendingOld = pendingOldRootRef.current;
+        pendingOldRootRef.current = null;
+        pendingFrameRef.current = null;
 
         // Reset reconciliation history so next load starts clean.
         prevEnabledRef.current = [];
@@ -185,6 +198,9 @@ export function useMolstarStructure(pluginRef, {
         setError(null);
         setLoading(false);
 
+        if (pendingOld) {
+            await deleteSubtreeByRef(pendingOld);
+        }
         if (prevRoot) {
             await deleteSubtreeByRef(prevRoot);
         }
@@ -221,194 +237,117 @@ export function useMolstarStructure(pluginRef, {
         await builder.commit();
     }, [pluginRef]);
 
-    // Loader: PDB raw data string
-    const loadFromRawData = useCallback(async (data, format = 'pdb') => {
+    // Start of a load: remember what the camera showed (autoFrame). Overlapping loads keep the first view.
+    const beginSwap = useCallback(() => {
+        if (!ownsFraming) return;
+        if (!pendingFrameRef.current) {
+            pendingFrameRef.current = { view: autoFrame ? cameraView(pluginRef.current?.canvas3d?.camera) : null };
+        }
+    }, [ownsFraming, autoFrame, pluginRef]);
+
+    // End of a swap, once the new structure has its representations: drop the previous structure,
+    // then frame the new one if the policy asks for it (or hand it to onStructureShown).
+    const finishSwap = useCallback(async (structureSO) => {
+        const plugin = pluginRef.current;
+        const old = pendingOldRootRef.current;
+        pendingOldRootRef.current = null;
+        if (old && old !== dataRootRef.current) await deleteSubtreeByRef(old);
+        if (!ownsFraming) return;
+        const pending = pendingFrameRef.current;
+        pendingFrameRef.current = null;
+        const canvas3d = plugin?.canvas3d;
+        try {
+            if (!pending || !canvas3d) return;
+            canvas3d.commit(true); // apply the swap so the scene bounds are current
+            if (!autoFrame) {
+                onShownRef.current?.(structureSO);
+                return;
+            }
+            const b = structureSO?.cell?.obj?.data?.boundary?.sphere;
+            const sphere = b ? { center: [b.center[0], b.center[1], b.center[2]], radius: b.radius } : null;
+            const decision = conformerFramingDecision({ view: pending.view, sphere, locked: !!lockCameraRef.current });
+            if (decision.frame) {
+                plugin.managers.camera.focusSphere(b, {
+                    extraRadius: FRAME_EXTRA_RADIUS,
+                    durationMs: pending.view ? FRAME_DURATION_MS : 0,
+                });
+            } else {
+                // Same view; only update the zoom-out limit and clipping to the new scene.
+                const factor = Number(canvas3d.props?.sceneRadiusFactor) || 1;
+                canvas3d.camera.setState({ radiusMax: canvas3d.boundingSphere.radius * factor }, 0);
+            }
+        } catch {
+            // ignore
+        }
+    }, [ownsFraming, autoFrame, pluginRef, deleteSubtreeByRef]);
+
+    // Shared loader: `makeData(plugin)` returns `{ fileData, format }`.
+    const loadWith = useCallback(async (label, makeData) => {
         if (!pluginRef.current) return;
         const myReqId = ++loadReqIdRef.current;
         setLoading(true);
         setError(null);
+        beginSwap();
 
-        // Capture camera before load if lockCamera is enabled
-        const cameraSnapshot = captureCamera();
-
+        const plugin = pluginRef.current;
+        const prevRoot = dataRootRef.current;
+        let nextRoot = null;
         try {
-            const plugin = pluginRef.current;
-            const prevRoot = dataRootRef.current;
+            const { fileData, format } = await makeData(plugin);
+            nextRoot = fileData?.cell?.transform?.ref || null;
+            const structureSO = await processStructureData(fileData, format);
 
-            const fileData = await plugin.builders.data.rawData({ data });
-            const nextRoot = fileData?.cell?.transform?.ref || null;
-
-            await processStructureData(fileData, format);
-
-            if (loadReqIdRef.current !== myReqId) return;
+            if (loadReqIdRef.current !== myReqId) {
+                await deleteSubtreeByRef(nextRoot);
+                return;
+            }
 
             dataRootRef.current = nextRoot;
             if (prevRoot) {
-                await deleteSubtreeByRef(prevRoot);
+                const stale = pendingOldRootRef.current;
+                if (stale && stale !== prevRoot) await deleteSubtreeByRef(stale);
+                pendingOldRootRef.current = prevRoot;
             }
-
-            // Restore camera after load if we captured one
-            if (cameraSnapshot) {
-                restoreCamera(cameraSnapshot);
-            }
-
+            setStructure(structureSO);
             setLoading(false);
         } catch (err) {
-            setError(`Failed to load raw data: ${err.message}`);
+            if (loadReqIdRef.current !== myReqId) return;
+            if (nextRoot) await deleteSubtreeByRef(nextRoot);
+            pendingFrameRef.current = null;
+            setError(`Failed to load ${label}: ${err.message}`);
             setLoading(false);
         }
-    }, [pluginRef, processStructureData, deleteSubtreeByRef, captureCamera, restoreCamera]);
+    }, [pluginRef, beginSwap, processStructureData, deleteSubtreeByRef]);
+
+    // Loader: PDB raw data string
+    const loadFromRawData = useCallback((data, format = 'pdb') => loadWith('raw data', async (plugin) => ({
+        fileData: await plugin.builders.data.rawData({ data }),
+        format,
+    })), [loadWith]);
 
     // Loader: PDB ID
-    const loadFromPdbId = useCallback(async (id) => {
-        if (!pluginRef.current) return;
-        const myReqId = ++loadReqIdRef.current;
-        setLoading(true);
-        setError(null);
-
-        // Capture camera before load if lockCamera is enabled
-        const cameraSnapshot = captureCamera();
-
-        try {
-            const plugin = pluginRef.current;
-            const prevRoot = dataRootRef.current;
-            const url = `https://models.rcsb.org/${id}.bcif`;
-            const fileData = await plugin.builders.data.download({ url, isBinary: true });
-            const nextRoot = fileData?.cell?.transform?.ref || null;
-
-            await processStructureData(fileData, 'mmcif');
-
-            if (loadReqIdRef.current !== myReqId) return;
-
-            dataRootRef.current = nextRoot;
-            if (prevRoot) {
-                await deleteSubtreeByRef(prevRoot);
-            }
-
-            // Restore camera after load if we captured one
-            if (cameraSnapshot) {
-                restoreCamera(cameraSnapshot);
-            }
-
-            setLoading(false);
-        } catch (err) {
-            setError(`Failed to load PDB ID: ${err.message}`);
-            setLoading(false);
-        }
-    }, [pluginRef, processStructureData, deleteSubtreeByRef, captureCamera, restoreCamera]);
+    const loadFromPdbId = useCallback((id) => loadWith('PDB ID', async (plugin) => ({
+        fileData: await plugin.builders.data.download({ url: `https://models.rcsb.org/${id}.bcif`, isBinary: true }),
+        format: 'mmcif',
+    })), [loadWith]);
 
     // Loader: File (input[type=file])
-    const loadFromPdbFile = useCallback(async (file) => {
-        if (!pluginRef.current) return;
-        const myReqId = ++loadReqIdRef.current;
-        setLoading(true);
-        setError(null);
-
-        // Capture camera before load if lockCamera is enabled
-        const cameraSnapshot = captureCamera();
-
-        try {
-            const plugin = pluginRef.current;
-            const prevRoot = dataRootRef.current;
-
-            const fileData = await plugin.builders.data.readFile({ file });
-            const nextRoot = fileData?.cell?.transform?.ref || null;
-            const format = determineFileFormat(file.name, file.type);
-            await processStructureData(fileData, format);
-
-            if (loadReqIdRef.current !== myReqId) return;
-
-            dataRootRef.current = nextRoot;
-            if (prevRoot) {
-                await deleteSubtreeByRef(prevRoot);
-            }
-
-            // Restore camera after load if we captured one
-            if (cameraSnapshot) {
-                restoreCamera(cameraSnapshot);
-            }
-
-            setLoading(false);
-        } catch (err) {
-            setError(`Failed to load file: ${err.message}`);
-            setLoading(false);
-        }
-    }, [pluginRef, processStructureData, deleteSubtreeByRef, captureCamera, restoreCamera]);
+    const loadFromPdbFile = useCallback((file) => loadWith('file', async (plugin) => ({
+        fileData: await plugin.builders.data.readFile({ file }),
+        format: determineFileFormat(file.name, file.type),
+    })), [loadWith]);
 
     // Loader: URL
-    const loadFromURL = useCallback(async (url) => {
-        if (!pluginRef.current) return;
-        const myReqId = ++loadReqIdRef.current;
-        setLoading(true);
-        setError(null);
-
-        // Capture camera before load if lockCamera is enabled
-        const cameraSnapshot = captureCamera();
-
-        try {
-            const plugin = pluginRef.current;
-            const prevRoot = dataRootRef.current;
-
-            const fileData = await plugin.builders.data.download({ url, isBinary: false });
-            const nextRoot = fileData?.cell?.transform?.ref || null;
-            await processStructureData(fileData, 'pdb');
-
-            if (loadReqIdRef.current !== myReqId) return;
-
-            dataRootRef.current = nextRoot;
-            if (prevRoot) {
-                await deleteSubtreeByRef(prevRoot);
-            }
-
-            // Restore camera after load if we captured one
-            if (cameraSnapshot) {
-                restoreCamera(cameraSnapshot);
-            }
-
-            setLoading(false);
-        } catch (err) {
-            setError(`Failed to load URL: ${err.message}`);
-            setLoading(false);
-        }
-    }, [pluginRef, processStructureData, deleteSubtreeByRef, captureCamera, restoreCamera]);
+    const loadFromURL = useCallback((url) => loadWith('URL', async (plugin) => ({
+        fileData: await plugin.builders.data.download({ url, isBinary: false }),
+        format: 'pdb',
+    })), [loadWith]);
 
     // Loader: Blob (for drag & drop)
-    const loadFromBlob = useCallback(async (blob) => {
-        if (!pluginRef.current) return;
-        const myReqId = ++loadReqIdRef.current;
-        setLoading(true);
-        setError(null);
-
-        // Capture camera before load if lockCamera is enabled
-        const cameraSnapshot = captureCamera();
-
-        try {
-            const plugin = pluginRef.current;
-            const prevRoot = dataRootRef.current;
-            const file = new File([blob], 'structure.pdb', { type: blob.type });
-            const fileData = await plugin.builders.data.readFile({ file });
-            const nextRoot = fileData?.cell?.transform?.ref || null;
-            const format = determineFileFormat(file.name, blob.type);
-            await processStructureData(fileData, format);
-
-            if (loadReqIdRef.current !== myReqId) return;
-
-            dataRootRef.current = nextRoot;
-            if (prevRoot) {
-                await deleteSubtreeByRef(prevRoot);
-            }
-
-            // Restore camera after load if we captured one
-            if (cameraSnapshot) {
-                restoreCamera(cameraSnapshot);
-            }
-
-            setLoading(false);
-        } catch (err) {
-            setError(`Failed to load blob: ${err.message}`);
-            setLoading(false);
-        }
-    }, [pluginRef, processStructureData, deleteSubtreeByRef, captureCamera, restoreCamera]);
+    const loadFromBlob = useCallback((blob) => loadWith('blob', async (plugin) => {
+        const file = new File([blob], 'structure.pdb', { type: blob.type });
+        return { fileData: await plugin.builders.data.readFile({ file }), format: determineFileFormat(file.name, blob.type) };
+    }), [loadWith]);
 
 
     // Reconcile multiple representations (toggle on/off) and keep colors in sync.
@@ -440,7 +379,9 @@ export function useMolstarStructure(pluginRef, {
         // Provide stable theme params when needed.
         // In particular, forcing asymId to 'label' avoids color shifts when regenerated PDBs
         // have unstable/blank auth_asym_id values or offsets.
-        const effectiveColorParams = effectiveColor === 'chain-id'
+        const effectiveColorParams = colorThemeParams && effectiveColor === requestedColor
+            ? colorThemeParams
+            : effectiveColor === 'chain-id'
             ? { ...ChainIdColorThemeProvider.defaultValues, asymId: 'label' }
             : effectiveColor === 'element-symbol'
                 // Mol* ElementSymbol theme defaults carbon atoms to chain-id coloring.
@@ -454,8 +395,16 @@ export function useMolstarStructure(pluginRef, {
 
         const prevColor = prevColorRef.current;
         const isNewStructure = prevStructureRef.current !== structure;
-        const colorChanged = prevColor !== effectiveColor;
-        const alphaSig = enabled.map((rep) => `${rep}:${getAlphaForRep(rep)}`).join('|');
+        const colorSig = `${effectiveColor}|${colorThemeParams ? colorThemeKey : ''}`;
+        const colorChanged = prevColor !== colorSig;
+        const getTypeParams = (repType) => {
+            const extra = typeParamsByRep && typeof typeParamsByRep === 'object'
+                ? typeParamsByRep[String(repType)]
+                : null;
+            return { ...(extra || {}), alpha: getAlphaForRep(repType) };
+        };
+        // Any typeParams change (alpha or extra) re-applies the representations.
+        const alphaSig = enabled.map((rep) => `${rep}:${JSON.stringify(getTypeParams(rep))}`).join('|');
         const alphaChanged = prevAlphaSigRef.current !== alphaSig;
 
         const removed = isNewStructure
@@ -469,9 +418,10 @@ export function useMolstarStructure(pluginRef, {
             const rootRef = structure?.cell?.transform?.ref;
             if (!rootRef) return;
 
-            // Mol* can sometimes adjust the camera when adding/removing representations.
-            // Preserve the current camera pose across representation-only updates.
+            // Mol* can adjust the camera when adding/removing representations: preserve the pose across
+            // representation-only updates, unless the caller owns the camera (Mol*'s reset is off).
             const preserveCamera = !isNewStructure
+                && !ownsFraming
                 && !!plugin?.canvas3d?.camera?.getSnapshot
                 && !!plugin?.managers?.camera?.setSnapshot;
             const cameraSnapshot = preserveCamera ? plugin.canvas3d.camera.getSnapshot() : null;
@@ -484,21 +434,32 @@ export function useMolstarStructure(pluginRef, {
 
                 // If color/alpha changed (or a new structure), re-apply enabled reps.
                 if (isNewStructure || colorChanged || alphaChanged) {
-                    for (const repType of enabled) {
-                        await plugin.builders.structure.representation.addRepresentation(
-                            structure,
-                            {
-                                type: repType,
-                                color: effectiveColor,
-                                colorParams: effectiveColorParams,
-                                typeParams: { alpha: getAlphaForRep(repType) }
-                            },
-                            { tag: repTag(repType) }
-                        );
+                    // Replace, do not stack: drop the reps drawn with the previous colour/alpha.
+                    if (!isNewStructure) {
+                        for (const repType of enabled) {
+                            await removeTaggedInSubtree(rootRef, repTag(repType));
+                        }
+                    }
+                    try {
+                        for (const repType of enabled) {
+                            await plugin.builders.structure.representation.addRepresentation(
+                                structure,
+                                {
+                                    type: repType,
+                                    color: effectiveColor,
+                                    colorParams: effectiveColorParams,
+                                    typeParams: getTypeParams(repType),
+                                },
+                                { tag: repTag(repType) }
+                            );
+                        }
+                    } finally {
+                        // The new structure is drawn: now drop the previous one and frame it.
+                        if (isNewStructure) await finishSwap(structure);
                     }
 
                     prevEnabledRef.current = enabled;
-                    prevColorRef.current = effectiveColor;
+                    prevColorRef.current = colorSig;
                     prevAlphaSigRef.current = alphaSig;
                     prevStructureRef.current = structure;
                     return;
@@ -512,14 +473,14 @@ export function useMolstarStructure(pluginRef, {
                             type: repType,
                             color: effectiveColor,
                             colorParams: effectiveColorParams,
-                            typeParams: { alpha: getAlphaForRep(repType) }
+                            typeParams: getTypeParams(repType),
                         },
                         { tag: repTag(repType) }
                     );
                 }
 
                 prevEnabledRef.current = enabled;
-                prevColorRef.current = effectiveColor;
+                prevColorRef.current = colorSig;
                 prevAlphaSigRef.current = alphaSig;
                 prevStructureRef.current = structure;
             } finally {
@@ -537,7 +498,7 @@ export function useMolstarStructure(pluginRef, {
             // Avoid throwing in effects; surface a minimal message
             console.warn('Mol* representation reconcile failed:', e);
         });
-    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep]);
+    }, [structure, pluginRef, getEffectiveEnabled, defaultColorScheme, repTag, removeTaggedInSubtree, representationAlphaByRep, typeParamsByRep, colorThemeParams, colorThemeKey, finishSwap, ownsFraming]);
 
     // Labels toggles (independent of representations)
     useEffect(() => {

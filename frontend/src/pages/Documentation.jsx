@@ -765,8 +765,8 @@ const Documentation = () => {
                     </P>
 
                     <Alert severity="info" sx={{ mb: 2 }}>
-                        The header bar at the top provides navigation between the three main pages (<strong>Design peptide</strong>,{" "}
-                        <strong>My monomers</strong>, <strong>Documentation</strong>), a theme toggle (light/dark), a contact access, and session management
+                        The header bar at the top provides navigation between the main pages (<strong>Design peptide</strong>,{" "}
+                        <strong>My monomers</strong>, <strong>Documentation</strong>, <strong>What&apos;s new</strong>), a theme toggle (light/dark), a contact access, and session management
                         controls (see <MUILink href="#sessions">Sessions</MUILink>).
                     </Alert>
 
@@ -821,8 +821,8 @@ const Documentation = () => {
                                     <TableCell>Toggle: activates bond-removal mode. Click an existing bond to remove it. Same auto-collapse/auto-detach behavior as Link mode. Only one of Link/Cut can be active at a time.</TableCell>
                                 </TableRow>
                                 <TableRow>
-                                    <TableCell><strong>pH slider</strong></TableCell>
-                                    <TableCell>Adjusts the target pH for protonation (range 0-14, default 7.4). Changes update protonation states and SMILES/InChI outputs immediately. Protonation states also reflect in the 3D structure.</TableCell>
+                                    <TableCell><strong>Protonation switch</strong> and <strong>pH slider</strong></TableCell>
+                                    <TableCell>The switch turns pH-dependent protonation on (default) or off; when off, the molecule is kept in its neutral form and the slider is disabled. The slider sets the target pH (range 0-12, default 7.4). Changes update the 2D Sketch and the SMILES/InChI outputs immediately, and apply to the next 3D generation (see <MUILink href="#protonation">Protonation</MUILink>).</TableCell>
                                 </TableRow>
                                 <TableRow>
                                     <TableCell><Ic icon={UndoIcon} /> <strong>Undo</strong> / <Ic icon={RedoIcon} /> <strong>Redo</strong></TableCell>
@@ -1121,8 +1121,9 @@ const Documentation = () => {
 
                     <Sub3Title>Main controls (top-left of the 3D viewer)</Sub3Title>
                     <Ul>
-                        <Li><strong>▶ Generate 3D</strong> - submit a conformer generation job manually. When the sequence, constraints, or pH have changed since the last generation and auto sync is off, the button changes to <strong>Update 3D</strong> with an amber outline to signal that the current 3D conformer is out of date.</Li>
-                        <Li><strong>Auto sync</strong> - toggle live 3D regeneration. ON by default for peptides with fewer than 8 monomers; automatically disabled at 8+ monomers (with a toast notification) or when a 3D template is active. Any change to the sequence, secondary-structure constraints, or pH value triggers a new conformer generation while auto sync is active.</Li>
+                        <Li><strong>▶ Generate 3D</strong> - submit a conformer generation job manually. When the sequence, constraints, protonation (switch or pH) or the Hydrogens switch have changed since the last generation and auto sync is off, the button changes to <strong>Update 3D</strong> with an amber outline to signal that the current 3D conformer is out of date.</Li>
+                        <Li><strong>Auto sync</strong> - toggle live 3D regeneration. ON by default for peptides with fewer than 8 monomers; automatically disabled at 8+ monomers (with a toast notification) or when a 3D template is active. Any change to the sequence, secondary-structure constraints, protonation, pH value or Hydrogens switch triggers a new conformer generation while auto sync is active.</Li>
+                        <Li><strong>Hydrogens</strong> - keep (ON, default) or remove (OFF) the hydrogen atoms in the 3D output files (PDB, mmCIF, XYZ, SDF 3D, MOL2, PDBQT). Hydrogens are always used to build the conformer, so the heavy-atom geometry is the same either way. See <MUILink href="#output-formats">Output & export formats</MUILink>.</Li>
                     </Ul>
 
                     <Sub3Title>Icon toolbar (top-right)</Sub3Title>
@@ -1568,7 +1569,18 @@ const Documentation = () => {
                     <P>
                         The resulting protonated molecular graph serves as the common starting point for both the 2D
                         depiction and the 3D conformer generation. You can adjust the target pH with the slider in the
-                        editor toolbar; changes are reflected immediately in SMILES/InChI outputs and in the 3D structure.
+                        editor toolbar; changes are reflected immediately in SMILES/InChI outputs and in the next 3D
+                        generation.
+                    </P>
+
+                    <P>
+                        The <strong>Protonation</strong> switch next to the slider turns this step off. The molecule is
+                        then kept in its <strong>neutral form</strong> (no formal charges: e.g. <code>NH2</code> N-terminus
+                        and <code>COOH</code> C-terminus, neutral Lys, Asp and Glu), and the pH slider is disabled. The
+                        choice is global: it applies to the 2D Sketch, the 1D exports (SMILES, InChI…) and the 3D
+                        conformer, and it is remembered between visits. If protonation fails for a molecule, the 3D
+                        job uses the neutral form and reports a <strong>Protonation failed</strong> notice in its
+                        generation log.
                     </P>
 
                     {/* GIF animation showing protonation state reflection on 2D depiction */}
@@ -1784,7 +1796,7 @@ const Documentation = () => {
 
                     <P>
                         <strong>Browsing and searching</strong><br />
-                        The library contains all public monomers (324 as of v1.0.0) plus any personal monomers from your
+                        The library contains all public monomers plus any personal monomers from your
                         session. Two ways to find what you need:
                     </P>
                     <Ul>
@@ -3179,7 +3191,10 @@ const Documentation = () => {
 
                     <SectionTitle id="output-formats">Output & export formats</SectionTitle>
 
-                    <P>Exported representations include the protonation state predicted for the chosen pH (default 7.4).</P>
+                    <P>
+                        Exported representations include the protonation state predicted for the chosen pH (default 7.4),
+                        or the neutral form when the <MUILink href="#protonation">Protonation</MUILink> switch is off.
+                    </P>
 
                     <TableContainer component={Paper} variant="outlined" sx={{ mb: 2, borderRadius: 1.5 }}>
                         <Table size="small">
@@ -3202,6 +3217,34 @@ const Documentation = () => {
                         The <strong>Output</strong> tab in the right panel presents each format as a collapsible accordion with
                         Copy and Download buttons. A <strong>Download all</strong> button exports all formats at once.
                     </P>
+
+                    <Sub3Title>3D files: hydrogens and atom order</Sub3Title>
+                    <Ul>
+                        <Li>
+                            <strong>Hydrogens</strong> - the <strong>Hydrogens</strong> switch next to Auto sync in the 3D
+                            viewer keeps (default) or removes the hydrogen atoms in every 3D format. It is a generation
+                            setting: changing it marks the 3D as out of date (<strong>Update 3D</strong>).
+                        </Li>
+                        <Li>
+                            <strong>One block per residue</strong> - all 3D formats share one atom order: each residue is
+                            written once, as a contiguous block, with its heavy atoms first (<code>N</code>, <code>CA</code>,{" "}
+                            <code>C</code>, <code>O</code>, side chain, <code>OXT</code>) followed by its hydrogens.
+                            Non-standard monomers and caps keep their own atom order and generic names
+                            (<code>C1</code>, <code>N2</code>…).
+                        </Li>
+                        <Li>
+                            <strong>Atom names</strong> follow the wwPDB convention (e.g. <code>HB2</code>/<code>HB3</code>,
+                            Asn <code>HD21</code>/<code>HD22</code>), which AmberTools <code>tleap</code> reads directly.
+                            GROMACS force-field ports use other hydrogen names (e.g. <code>HB1</code>/<code>HB2</code>):
+                            run <code>gmx pdb2gmx -ignh</code> so that GROMACS rebuilds the hydrogens, or export without
+                            hydrogens.
+                        </Li>
+                        <Li>
+                            Residue names are not adapted to a force field (e.g. <code>HIS</code> is not renamed{" "}
+                            <code>HIE</code>/<code>HID</code>/<code>HIP</code>); check the protonation states your MD
+                            preparation tool assigns.
+                        </Li>
+                    </Ul>
 
                     <Divider sx={{ my: 4 }} />
 

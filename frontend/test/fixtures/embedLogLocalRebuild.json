@@ -1,0 +1,722 @@
+{
+  "created_at": "2026-11-17T15:01:27.886000Z",
+  "entries": [
+    {
+      "blocking": false,
+      "counts": {
+        "keep": 12,
+        "rebuild_full": 1,
+        "rebuild_sidechain": 1,
+        "unmapped": 0
+      },
+      "errors": [],
+      "fragments": [
+        {
+          "fragment_id": "F1",
+          "n_anchors": 27,
+          "residues": [
+            "M8",
+            "H9",
+            "meN10",
+            "L11",
+            "G12",
+            "K13",
+            "H14"
+          ],
+          "synthetic_caps": [],
+          "targets": [
+            "meN10",
+            "H14"
+          ]
+        }
+      ],
+      "mode": "local_rebuild",
+      "n_residues": 14,
+      "n_targets": 2,
+      "rebuild_fraction": 0.143,
+      "route_reasons": [],
+      "seq": 1,
+      "ts": "2026-11-17T15:01:28.301Z",
+      "type": "rebuild_plan",
+      "warnings": []
+    },
+    {
+      "anchors": 56,
+      "cis_bonds": [],
+      "cis_template_vs_forced_trans": false,
+      "conflicts": [
+        {
+          "distance": 2.424,
+          "i": 9,
+          "j": 16,
+          "kind": "geometry",
+          "label_i": "A:VAL2:CA",
+          "label_j": "A:SER3:N",
+          "lower": 2.479,
+          "upper": 2.559,
+          "violation": 0.054
+        },
+        {
+          "distance": 2.848,
+          "i": 14,
+          "j": 50,
+          "kind": "hbond",
+          "label_i": "A:SER3:O",
+          "label_j": "A:LEU7:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.302
+        },
+        {
+          "distance": 2.858,
+          "i": 52,
+          "j": 85,
+          "kind": "hbond",
+          "label_i": "A:LEU7:O",
+          "label_j": "A:LEU11:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.292
+        },
+        {
+          "distance": 2.868,
+          "i": 79,
+          "j": 101,
+          "kind": "hbond",
+          "label_i": "A:MFL10:O",
+          "label_j": "A:HIS14:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.282
+        },
+        {
+          "distance": 2.868,
+          "i": 44,
+          "j": 72,
+          "kind": "hbond",
+          "label_i": "A:GLN6:O",
+          "label_j": "A:MFL10:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.282
+        },
+        {
+          "distance": 2.914,
+          "i": 35,
+          "j": 61,
+          "kind": "hbond",
+          "label_i": "A:ILE5:O",
+          "label_j": "A:HIS9:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.236
+        },
+        {
+          "distance": 2.914,
+          "i": 26,
+          "j": 58,
+          "kind": "hbond",
+          "label_i": "A:GLU4:O",
+          "label_j": "A:MET8:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.236
+        },
+        {
+          "distance": 2.936,
+          "i": 70,
+          "j": 95,
+          "kind": "hbond",
+          "label_i": "A:HIS9:O",
+          "label_j": "A:LYS13:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.214
+        },
+        {
+          "distance": 2.948,
+          "i": 60,
+          "j": 88,
+          "kind": "hbond",
+          "label_i": "A:MET8:O",
+          "label_j": "A:GLY12:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.202
+        },
+        {
+          "distance": 2.983,
+          "i": 12,
+          "j": 42,
+          "kind": "hbond",
+          "label_i": "A:VAL2:O",
+          "label_j": "A:GLN6:N",
+          "lower": 3.15,
+          "upper": 1000.0,
+          "violation": 0.167
+        },
+        {
+          "distance": 1.333,
+          "i": 51,
+          "j": 58,
+          "kind": "bond_length",
+          "label_i": "A:LEU7:C",
+          "label_j": "A:MET8:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.079
+        },
+        {
+          "distance": 1.333,
+          "i": 0,
+          "j": 10,
+          "kind": "bond_length",
+          "label_i": "A:SER1:C",
+          "label_j": "A:VAL2:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.079
+        },
+        {
+          "distance": 1.333,
+          "i": 43,
+          "j": 50,
+          "kind": "bond_length",
+          "label_i": "A:GLN6:C",
+          "label_j": "A:LEU7:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.079
+        },
+        {
+          "distance": 1.334,
+          "i": 78,
+          "j": 85,
+          "kind": "bond_length",
+          "label_i": "A:MFL10:C",
+          "label_j": "A:LEU11:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.079
+        },
+        {
+          "distance": 1.334,
+          "i": 13,
+          "j": 19,
+          "kind": "bond_length",
+          "label_i": "A:SER3:C",
+          "label_j": "A:GLU4:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.078
+        },
+        {
+          "distance": 1.334,
+          "i": 11,
+          "j": 16,
+          "kind": "bond_length",
+          "label_i": "A:VAL2:C",
+          "label_j": "A:SER3:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.078
+        },
+        {
+          "distance": 1.335,
+          "i": 92,
+          "j": 101,
+          "kind": "bond_length",
+          "label_i": "A:LYS13:C",
+          "label_j": "A:HIS14:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.078
+        },
+        {
+          "distance": 1.335,
+          "i": 86,
+          "j": 88,
+          "kind": "bond_length",
+          "label_i": "A:LEU11:C",
+          "label_j": "A:GLY12:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.078
+        },
+        {
+          "distance": 1.335,
+          "i": 25,
+          "j": 33,
+          "kind": "bond_length",
+          "label_i": "A:GLU4:C",
+          "label_j": "A:ILE5:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.077
+        },
+        {
+          "distance": 1.335,
+          "i": 69,
+          "j": 72,
+          "kind": "bond_length",
+          "label_i": "A:HIS9:C",
+          "label_j": "A:MFL10:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.077
+        },
+        {
+          "distance": 1.336,
+          "i": 90,
+          "j": 95,
+          "kind": "bond_length",
+          "label_i": "A:GLY12:C",
+          "label_j": "A:LYS13:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.077
+        },
+        {
+          "distance": 1.336,
+          "i": 34,
+          "j": 42,
+          "kind": "bond_length",
+          "label_i": "A:ILE5:C",
+          "label_j": "A:GLN6:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.076
+        },
+        {
+          "distance": 1.338,
+          "i": 59,
+          "j": 61,
+          "kind": "bond_length",
+          "label_i": "A:MET8:C",
+          "label_j": "A:HIS9:N",
+          "lower": 1.412,
+          "upper": 1.432,
+          "violation": 0.074
+        }
+      ],
+      "force_trans_amides": true,
+      "max_geometry_violation": 0.054,
+      "n_bond_length_conflicts": 13,
+      "n_conflicts": 23,
+      "n_geometry_conflicts": 1,
+      "n_hbond_conflicts": 9,
+      "seq": 2,
+      "template_distance_from_origin": 205.2,
+      "ts": "2026-11-17T15:01:28.348Z",
+      "type": "preflight",
+      "use_macrocycle_14config": true
+    },
+    {
+      "code": "template_bounds",
+      "details": {
+        "anchors": 27,
+        "fragment_id": "F1",
+        "hbond_pairs_relaxed": 16,
+        "smoothing_ok": true,
+        "tightened_pairs": 0,
+        "tolerance": null,
+        "widened_bounds": 85
+      },
+      "seq": 3,
+      "ts": "2026-11-17T15:01:28.402Z",
+      "type": "notice"
+    },
+    {
+      "anchors_total": 27,
+      "anchors_used": 27,
+      "conformers_obtained": 10,
+      "conformers_requested": 10,
+      "elapsed_s": 7.052,
+      "failure_counts": {
+        "CHECK_CHIRAL_CENTERS2": 7,
+        "ETK_MINIMIZATION": 1,
+        "FINAL_CHIRAL_BOUNDS": 18,
+        "FIRST_MINIMIZATION": 1
+      },
+      "fragment_id": "F1",
+      "iteration": 1,
+      "mapping_ratio": null,
+      "max_iterations": 1230,
+      "mode": "local_rebuild",
+      "num_atoms": 123,
+      "outcome": "success",
+      "params_hash": "97e614564b76",
+      "residue_range": [
+        "M8",
+        "H14"
+      ],
+      "seed": 1081283195,
+      "seq": 4,
+      "stage": "fragment",
+      "synthetic_cause": null,
+      "timeout_enforced": true,
+      "timeout_s": 10.0,
+      "total_iterations": 3,
+      "ts": "2026-11-17T15:01:35.468Z",
+      "type": "embed_call"
+    },
+    {
+      "anchors": 27,
+      "attempts": 1,
+      "candidates": {
+        "acceptable": 10,
+        "anchor_rmsd": [
+          0.0,
+          0.0
+        ],
+        "clash_score": [
+          0.007,
+          0.0125
+        ],
+        "energy": [
+          359.193,
+          383.285
+        ],
+        "n": 10
+      },
+      "caps": [],
+      "chosen": {
+        "anchor_rmsd": 0.0,
+        "clash_score": 0.009,
+        "conf_id": 0,
+        "energy": 359.193,
+        "flags": [
+          "clash"
+        ],
+        "score": 360.0926,
+        "stereo_mismatches": [],
+        "worst_clashes": [
+          {
+            "atoms": [
+              71,
+              44
+            ],
+            "distance": 2.18,
+            "overlap": 0.095
+          }
+        ]
+      },
+      "conformers": 10,
+      "context_atoms": 73,
+      "context_force_field": "MMFF94",
+      "cut_atoms": 1,
+      "fragment_id": "F1",
+      "graft_scope": "targets",
+      "grafted_atoms": 16,
+      "n_atoms": 123,
+      "n_heavy": 62,
+      "residues": [
+        "M8",
+        "H9",
+        "meN10",
+        "L11",
+        "G12",
+        "K13",
+        "H14"
+      ],
+      "seq": 5,
+      "targets": [
+        "meN10",
+        "H14"
+      ],
+      "ts": "2026-11-17T15:01:39.747Z",
+      "type": "fragment_result"
+    },
+    {
+      "converged": true,
+      "elapsed_s": 1.027,
+      "energy_after": 234.538,
+      "energy_before": 534.912,
+      "fallback_reason": null,
+      "force_field": "MMFF94",
+      "n_iter": 200,
+      "restrained_atoms": 96,
+      "round": 1,
+      "seq": 6,
+      "skipped": false,
+      "stop": "energy_plateau",
+      "ts": "2026-11-17T15:01:40.803Z",
+      "type": "minimization"
+    },
+    {
+      "checks": [
+        {
+          "details": {
+            "centres": [],
+            "double_bonds": []
+          },
+          "name": "stereo",
+          "passed": true,
+          "severity": "info"
+        },
+        {
+          "details": {
+            "errors": [],
+            "measured": 13,
+            "n_errors": 0,
+            "n_warnings": 0,
+            "tolerance_deg": 30.0,
+            "warnings": []
+          },
+          "name": "omega",
+          "passed": true,
+          "severity": "info"
+        },
+        {
+          "details": {
+            "factor": 0.7,
+            "min_ratio": 0.773,
+            "n_clashes": 0,
+            "n_severe": 0,
+            "severe_factor": 0.5,
+            "worst": []
+          },
+          "name": "clashes",
+          "passed": true,
+          "severity": "info"
+        },
+        {
+          "details": {
+            "limit": 0.6,
+            "max_displacement": 0.3148,
+            "n_atoms": 96,
+            "rmsd": 0.2473,
+            "tolerance": 0.3,
+            "worst_atom": "GLN6:O"
+          },
+          "name": "template_rmsd",
+          "passed": true,
+          "severity": "info"
+        }
+      ],
+      "failing_fragments": [],
+      "passed": true,
+      "round": 1,
+      "scope": "final",
+      "seq": 7,
+      "ts": "2026-11-17T15:01:40.831Z",
+      "type": "validation"
+    },
+    {
+      "code": "local_rebuild_done",
+      "details": {
+        "elapsed_s": 12.474,
+        "fixed_atoms": 96,
+        "fragments": [
+          {
+            "anchor_rmsd": 0.0,
+            "attempts": 1,
+            "clash_score": 0.009,
+            "conformers": 10,
+            "energy": 359.193,
+            "flags": [
+              "clash"
+            ],
+            "fragment_id": "F1",
+            "residues": [
+              "M8",
+              "H9",
+              "meN10",
+              "L11",
+              "G12",
+              "K13",
+              "H14"
+            ],
+            "retried": false,
+            "targets": [
+              "meN10",
+              "H14"
+            ]
+          }
+        ],
+        "grafted_atoms": 16,
+        "minimization": {
+          "converged": true,
+          "elapsed_s": 1.027,
+          "energy_after": 234.538,
+          "energy_before": 534.912,
+          "fallback_reason": null,
+          "force_field": "MMFF94",
+          "n_iter": 200,
+          "restrained_atoms": 96,
+          "skipped": false,
+          "stop": "energy_plateau"
+        },
+        "retries": [],
+        "validation_passed": true,
+        "warnings": 0
+      },
+      "seq": 8,
+      "ts": "2026-11-17T15:01:40.831Z",
+      "type": "notice"
+    }
+  ],
+  "finished_at": "2026-11-17T15:01:41.005000Z",
+  "job_id": "cbcc85eb-da29-43de-9da0-5da7e10ed660",
+  "job_state": "success",
+  "mode": "local_rebuild",
+  "option_sources": {
+    "embedding.attempt_schedule": "default",
+    "embedding.box_size_mult": "default",
+    "embedding.enforce_chirality": "default",
+    "embedding.force_trans_amides": "default",
+    "embedding.ignore_smoothing_failures": "default",
+    "embedding.max_iterations": "default",
+    "embedding.method": "default",
+    "embedding.num_conformers": "default",
+    "embedding.num_threads": "default",
+    "embedding.prune_rms_thresh": "default",
+    "embedding.random_seed": "default",
+    "embedding.time_budget_s": "default",
+    "embedding.timeout_s": "default",
+    "embedding.timeout_scale": "default",
+    "embedding.use_basic_knowledge": "default",
+    "embedding.use_exp_torsion_angle_prefs": "default",
+    "embedding.use_macrocycle_torsions": "default",
+    "embedding.use_random_coords": "default",
+    "embedding.use_small_ring_torsions": "default",
+    "logging.debug_max_calls": "default",
+    "logging.debug_per_attempt": "default",
+    "logging.track_failures": "default",
+    "minimization.context_minimize_steps": "default",
+    "minimization.enabled": "default",
+    "minimization.force_field": "default",
+    "minimization.max_iterations": "default",
+    "minimization.restraint_force_constant": "default",
+    "minimization.restraint_tolerance": "default",
+    "template.anchor_atom_set": "default",
+    "template.bounds_tolerance": "default",
+    "template.clash_factor": "default",
+    "template.fallback_to_local_rebuild": "default",
+    "template.flank_size": "default",
+    "template.fragment_attempts": "default",
+    "template.graft_scope": "default",
+    "template.max_rebuild_fraction": "default",
+    "template.n_fragment_conformers": "default",
+    "template.omega_tolerance_deg": "default",
+    "template.on_fragment_failure": "default",
+    "template.reject_stereo_mismatch": "default",
+    "template.restraint_mode": "default",
+    "template.severe_clash_factor": "default",
+    "template.template_bounds": "default",
+    "template.template_mode": "user"
+  },
+  "options": {
+    "embedding": {
+      "attempt_schedule": null,
+      "box_size_mult": 2.0,
+      "enforce_chirality": true,
+      "force_trans_amides": "auto",
+      "ignore_smoothing_failures": false,
+      "max_iterations": 0,
+      "method": "ETKDGv3",
+      "num_conformers": 1,
+      "num_threads": 16,
+      "prune_rms_thresh": 0.5,
+      "random_seed": -1,
+      "time_budget_s": 1500.0,
+      "timeout_s": 10.0,
+      "timeout_scale": 1.0,
+      "use_basic_knowledge": true,
+      "use_exp_torsion_angle_prefs": true,
+      "use_macrocycle_torsions": true,
+      "use_random_coords": true,
+      "use_small_ring_torsions": false
+    },
+    "logging": {
+      "debug_max_calls": 20,
+      "debug_per_attempt": false,
+      "track_failures": true
+    },
+    "minimization": {
+      "context_minimize_steps": 200,
+      "enabled": true,
+      "force_field": "MMFF94",
+      "max_iterations": 2000,
+      "restraint_force_constant": 1000.0,
+      "restraint_tolerance": 0.3
+    },
+    "preset": "default",
+    "schema_version": 1,
+    "template": {
+      "anchor_atom_set": "backbone",
+      "bounds_tolerance": 0.3,
+      "clash_factor": 0.7,
+      "fallback_to_local_rebuild": true,
+      "flank_size": 2,
+      "fragment_attempts": 3,
+      "graft_scope": "targets",
+      "max_rebuild_fraction": 0.6,
+      "n_fragment_conformers": 10,
+      "omega_tolerance_deg": 30.0,
+      "on_fragment_failure": "fail",
+      "reject_stereo_mismatch": true,
+      "restraint_mode": "coordmap",
+      "severe_clash_factor": 0.5,
+      "template_bounds": true,
+      "template_mode": "local_rebuild"
+    }
+  },
+  "options_fingerprint": "4218eba74fc8",
+  "outcome": "success",
+  "rdkit": {
+    "failure_causes": [
+      "INITIAL_COORDS",
+      "FIRST_MINIMIZATION",
+      "CHECK_TETRAHEDRAL_CENTERS",
+      "CHECK_CHIRAL_CENTERS",
+      "MINIMIZE_FOURTH_DIMENSION",
+      "ETK_MINIMIZATION",
+      "FINAL_CHIRAL_BOUNDS",
+      "FINAL_CENTER_IN_VOLUME",
+      "LINEAR_DOUBLE_BOND",
+      "BAD_DOUBLE_BOND_STEREO",
+      "CHECK_CHIRAL_CENTERS2",
+      "EXCEEDED_TIMEOUT"
+    ],
+    "has_exceeded_timeout_cause": true,
+    "has_progress_callback": false,
+    "has_timeout": true,
+    "strict_param_attributes": true,
+    "version": "2025.09.1"
+  },
+  "schema_version": 1,
+  "started_at": "2026-11-17T15:01:27.873Z",
+  "summary": {
+    "conformers_obtained": 10,
+    "embed_calls": 1,
+    "embed_s": 7.052,
+    "failed_calls": 0,
+    "failure_totals": {
+      "CHECK_CHIRAL_CENTERS2": 7,
+      "ETK_MINIMIZATION": 1,
+      "FINAL_CHIRAL_BOUNDS": 18,
+      "FIRST_MINIMIZATION": 1
+    },
+    "fallbacks": [],
+    "hints": [
+      {
+        "code": "stereo_mismatch",
+        "evidence": {
+          "failures": 27,
+          "share": 0.926
+        },
+        "message": "Many attempts fail on chirality checks: look for a D/L mismatch with the template, a wrong atom mapping, or size effects on very large molecules."
+      }
+    ],
+    "mode": "local_rebuild",
+    "outcome": "success",
+    "synthetic_totals": {},
+    "total_entries": 8,
+    "truncated": false,
+    "wall_s": 13.124
+  },
+  "total_entries": 8,
+  "truncated": false,
+  "updated_at": "2026-11-17T15:01:41.005000Z"
+}

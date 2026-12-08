@@ -4,6 +4,7 @@ import { API_BASE_URL, DB_NAME } from '../config';
 import { apiFetch } from '../utils/api';
 import { useSessionId } from './useSessionId';
 import { useConformerJob } from './useConformerJob';
+import { readTemplateFit } from '../utils/templateFit';
 
 function toErrorMessage(value) {
     if (!value) return '';
@@ -15,6 +16,23 @@ function toErrorMessage(value) {
     } catch {
         return String(value);
     }
+}
+
+const NO_REPORTS = Object.freeze({ templateWarnings: Object.freeze([]), ssQuality: null, templateFit: null });
+
+/**
+ * Reports of a successful job that describe its structure: template threading notes
+ * (result_ref.template_warnings), secondary-structure report (ss_quality, no-template jobs) and
+ * per-residue fit on the template (template_fit).
+ */
+function conformerReportsOf(resultRef) {
+    const list = resultRef?.template_warnings;
+    const q = resultRef?.ss_quality;
+    return {
+        templateWarnings: Array.isArray(list) ? list.filter(Boolean).map(String) : [],
+        ssQuality: q && typeof q === 'object' ? q : null,
+        templateFit: readTemplateFit(resultRef),
+    };
 }
 
 function mapResultRefToLegacyResult(resultRef) {
@@ -48,6 +66,9 @@ export function useGenerate3D(baseUrlOverride) {
         mappingMessage,
         mappingRaw,
         progressLog,
+        liveEmbedding,
+        embedLog,
+        embedLogCounts,
         resultRef,
         error: jobError,
         errorType,
@@ -60,21 +81,17 @@ export function useGenerate3D(baseUrlOverride) {
         clear: clearJob,
     } = useConformerJob({ dbName, sessionId, baseUrlOverride: baseUrlOverride ?? API_BASE_URL });
 
-    // Mirror job state into legacy { result, error, loading } shape.
+    // Mirror job state into legacy { result, error, loading } shape. The reports of the job travel
+    // with its structure (`conformerReports`), so they describe the displayed conformer: a re-run
+    // keeps them until its own structure replaces the previous one.
     const jobDerivedResult = useMemo(() => {
         if (jobState !== 'success') return null;
         return {
             ...mapResultRefToLegacyResult(resultRef),
             jobId: jobId || null,
+            conformerReports: conformerReportsOf(resultRef),
         };
     }, [jobId, jobState, resultRef]);
-
-    // Template threading notes of the current successful job (result_ref.template_warnings).
-    const templateWarnings = useMemo(() => {
-        if (jobState !== 'success') return [];
-        const list = resultRef?.template_warnings;
-        return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
-    }, [jobState, resultRef]);
 
     useLayoutEffect(() => {
         if (!jobDerivedResult) return;
@@ -85,12 +102,13 @@ export function useGenerate3D(baseUrlOverride) {
             const sameJob = !!jobId && String(prevObj?.jobId || '') === String(jobId);
 
             // If the job status payload omits large fields (like PDB), don't clobber an already-loaded
-            // structure for the same job.
+            // structure for the same job (nor its reports).
             if (sameJob && prevPdb && !nextPdb) {
                 return {
                     ...jobDerivedResult,
                     pdb: prevPdb,
                     PDB: prevPdb,
+                    conformerReports: prevObj?.conformerReports || jobDerivedResult.conformerReports,
                 };
             }
 
@@ -118,6 +136,11 @@ export function useGenerate3D(baseUrlOverride) {
         }
     }, [jobState]);
 
+    const reports = result?.conformerReports || NO_REPORTS;
+    const templateWarnings = reports.templateWarnings;
+    const ssQuality = reports.ssQuality;
+    const templateFit = reports.templateFit;
+
     const ctrlRef = useRef(null);
     const reqIdRef = useRef(0);
 
@@ -127,6 +150,9 @@ export function useGenerate3D(baseUrlOverride) {
                 endpoint = '/api/core/molecules/generate_conformer',
                 extraBody = null,
                 requestParams = null,
+                // `embedding_options` of the job (utils/embeddingOptions.buildEmbeddingOptionsPayload);
+                // undefined when every option is at its default.
+                embeddingOptions = undefined,
             } = options;
 
             const hasConstraints = ssConstraints !== null && Array.isArray(ssConstraints) && ssConstraints.length > 0;
@@ -170,6 +196,7 @@ export function useGenerate3D(baseUrlOverride) {
                         biln: body.biln,
                         ssConstraints: body.ss_constraints ?? null,
                         embedParams,
+                        embeddingOptions: body.embedding_options ?? embeddingOptions ?? undefined,
                         requestParams,
                         ownerId: Object.prototype.hasOwnProperty.call(body, 'owner_id') ? body.owner_id : (sessionId ?? undefined),
                         sessionId: sessionId ?? undefined,
@@ -295,12 +322,17 @@ export function useGenerate3D(baseUrlOverride) {
         // Async job extras (safe to ignore by old call sites)
         jobId,
         templateWarnings,
+        ssQuality,
+        templateFit,
         jobState,
         progress,
         progressMessage,
         mappingMessage,
         mappingRaw,
         progressLog,
+        liveEmbedding,
+        embedLog,
+        embedLogCounts,
         errorType,
         isCanceling,
         cancelJob,

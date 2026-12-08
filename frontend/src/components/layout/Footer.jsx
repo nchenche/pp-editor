@@ -1,9 +1,11 @@
 import React, { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import DataPolicyDialog from '../common/DataPolicyDialog';
 import ContactDialog from '../common/ContactDialog';
 import { useShellTheme } from '../../theme/ShellThemeProvider';
 import { APP_VERSION } from '../../config';
+import { copyrightYears } from '../../utils/copyright';
 
 /* ── Logo map keyed by mode ─────────────────────────────────────────────── */
 const LOGOS = {
@@ -84,7 +86,7 @@ function Footer() {
         {/* ── Center: copyright & affiliation ─────────────────────────── */}
         <div className="flex flex-col items-center text-center leading-tight" style={{ fontSize: '0.75rem' }}>
           <span>
-            © 2025 PEP-EDIT -{' '}
+            © {copyrightYears()} PEP-EDIT -{' '}
             <ExtLink href="https://bfa.u-pariscite.fr/rpbs/" style={linkStyle} {...linkHoverHandlers}>
               RPBS Platform
             </ExtLink>
@@ -110,7 +112,9 @@ function Footer() {
 
         {/* ── Right: version + policy ─────────────────────────────────── */}
         <div className="flex items-center gap-2 shrink-0" style={{ fontSize: '0.75rem' }}>
-          <span
+          <Link
+            to="/whats-new"
+            title="What's new in this version"
             style={{
               border: `1px solid ${shell.border}`,
               borderRadius: 4,
@@ -118,10 +122,12 @@ function Footer() {
               fontFamily: 'monospace',
               fontSize: '0.7rem',
               color: shell.textMuted,
+              textDecoration: 'none',
             }}
+            {...linkHoverHandlers}
           >
             v{APP_VERSION}
-          </span>
+          </Link>
           <span style={{ opacity: 0.4 }}>·</span>
           <button
             type="button"

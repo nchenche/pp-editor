@@ -331,15 +331,7 @@ export function useScaffoldTemplate() {
             const meta = await res.json().catch(() => null);
 
             if (!res.ok || !meta || meta.status !== 'success') {
-                setScaffoldTemplate({
-                    id: null,
-                    name: file.name,
-                    text,
-                    chains: null,
-                    chainData: null,
-                    source: null,
-                    pdbPath: null,
-                });
+                // Keep the previous template (or none): a failed upload must not leave a placeholder.
                 setError(meta?.message || `Failed to parse PDB (status ${res.status})`);
                 return;
             }
@@ -390,15 +382,7 @@ export function useScaffoldTemplate() {
             const meta = await res.json().catch(() => null);
 
             if (!res.ok || !meta || meta.status !== 'success') {
-                setScaffoldTemplate({
-                    id: null,
-                    name: pdbId.toUpperCase(),
-                    text: null,
-                    chains: null,
-                    chainData: null,
-                    source: null,
-                    pdbPath: null,
-                });
+                // Keep the previous template (or none), as for a failed upload.
                 setError(meta?.message || `Failed to fetch PDB ${pdbId} (status ${res.status})`);
                 return;
             }

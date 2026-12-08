@@ -16,6 +16,24 @@ import { useScaffoldTemplate } from '../../../src/hooks/useScaffoldTemplate';
 import { useScaffoldMappings } from '../../../src/hooks/useScaffoldMappings';
 import { useTemplateMappingReport, chainReport, blockingIssues } from '../../../src/hooks/useTemplateMappingReport';
 import TemplateNotesDialog from './TemplateNotesDialog';
+import EmbeddingOptionsDialog from './EmbeddingOptions/EmbeddingOptionsDialog';
+import EmbeddingLogDialog from '../output/EmbeddingLog/EmbeddingLogDialog';
+import SSQualityButton from '../output/EmbeddingLog/SSQualityButton';
+import { formatLiveCounts, formatLiveEmbedding } from '../../utils/embedLog';
+import { getViewerPlaceholder } from '../../utils/viewerPlaceholder';
+import {
+    PEPTIDE_OPACITY_STORAGE_KEY,
+    TEMPLATE_VIEW_STORAGE_KEY,
+    clampPeptideOpacityPct,
+    clampTemplateOpacityPct,
+    readStoredTemplateView,
+    resolveTemplateView,
+} from '../../utils/templateView';
+import TemplateViewControl from './Viewer3D/TemplateViewControl';
+import TemplateFitSummary from './Viewer3D/TemplateFitSummary';
+import { useEmbeddingOptionsSchema } from '../../../src/hooks/useEmbeddingOptionsSchema';
+import { useEmbeddingOptionsSettings } from '../../../src/hooks/useEmbeddingOptionsSettings';
+import { buildEmbeddingOptionsPayload, buildMappingReportOptions, hasCustomValues, CONFORMER_ENDPOINT, TEMPLATE_ENDPOINT } from '../../../src/utils/embeddingOptions';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import { usePersistDesign, useInitialDesignState } from '../../../src/hooks/usePersistDesign';
 import { useSplitLayout } from '../../../src/hooks/useSplitLayout';
@@ -28,6 +46,7 @@ import {
     reconcileActiveSeqIdx,
     analyzeBiln,
     getSequences,
+    shapeConstraintsToBiln,
 } from '../../../src/utils/bilnUtils';
 
 import { Box, Paper, Typography, FormControlLabel, Switch, Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, Snackbar, Alert, Menu, ListItemIcon, ListItemText } from '@mui/material';
@@ -57,6 +76,9 @@ import UndoIcon from '@mui/icons-material/Undo';
 import RedoIcon from '@mui/icons-material/Redo';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import SyncIcon from '@mui/icons-material/Sync';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import Badge from '@mui/material/Badge';
 import Tooltip from '@mui/material/Tooltip';
 import Divider from '@mui/material/Divider';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -65,6 +87,17 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useShellTheme } from '../../theme/ShellThemeProvider';
 import { CONFORMER_JOB_RESUME_EVENT } from '../output/ConformerJobsPanel';
+import {
+    PROTONATION_STORAGE_KEY,
+    HYDROGENS_STORAGE_KEY,
+    DEFAULT_IS_PROTONATED,
+    DEFAULT_HYDROGENS,
+    parseBooleanSetting,
+    buildHydrogenRequestParams,
+    hydrogenSignature,
+    isGenerationStale,
+    hydrogenSettingsFromRequestParams,
+} from '../../utils/hydrogenSettings';
 import { clearConformerJobIdFromStorage, setConformerJobIdInStorage } from '../../../src/utils/conformerJobStorage';
 import { useSessionId } from '../../../src/hooks/useSessionId';
 
@@ -78,8 +111,8 @@ const MOLSTAR_REP_OPACITY_STORAGE_KEY = 'pp-editor:molstar-representation-opacit
 const MOLSTAR_COLOR_BY_STORAGE_KEY = 'pp-editor:molstar-color-by:v1';
 const MOLSTAR_LABELS_STORAGE_KEY = 'pp-editor:molstar-labels:v1';
 
-const MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY = 'pp-editor:molstar-template-overlay:v1';
 const MOLSTAR_TEMPLATE_OPACITY_STORAGE_KEY = 'pp-editor:molstar-template-opacity:v1';
+const MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY = 'pp-editor:molstar-template-other-chains:v1';
 const AUTO_SYNC_3D_STORAGE_KEY = 'pp-editor:auto-sync-3d:v1';
 const ACTIVE_3D_PANEL_STORAGE_KEY = 'pp-editor:active-3d-panel:v1';
 const CONSTRAINT_MODE_STORAGE_KEY = 'pp-editor:constraints-mode:v1';
@@ -117,13 +150,29 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         progressMessage: conformerProgressMessage,
         mappingMessage: conformerMappingMessage,
         progressLog: conformerProgressLog,
+        jobId: conformerJobId,
+        liveEmbedding: conformerLiveEmbedding,
+        embedLog: conformerEmbedLog,
+        embedLogCounts: conformerEmbedLogCounts,
         errorType: conformerErrorType,
         cancelJob: cancelConformerJob,
         isCanceling: isCancelingConformerJob,
         templateWarnings: conformerTemplateWarnings,
+        ssQuality: conformerSSQuality,
+        templateFit: conformerTemplateFit,
     } = useGenerate3D(API_BASE_URL);
 
     const sessionId = useSessionId();
+
+    // 3D generation options (schema from the API, saved values in localStorage).
+    const { schema: embeddingOptionsSchema, loading: embeddingOptionsSchemaLoading, error: embeddingOptionsSchemaError } = useEmbeddingOptionsSchema();
+    const [embeddingOptionsSettings, setEmbeddingOptionsSettings] = useEmbeddingOptionsSettings();
+    const [embeddingOptionsOpen, setEmbeddingOptionsOpen] = useState(false);
+    const [embeddingLogOpen, setEmbeddingLogOpen] = useState(false);
+    const embeddingOptionsCustom = useMemo(
+        () => hasCustomValues(embeddingOptionsSchema, embeddingOptionsSettings),
+        [embeddingOptionsSchema, embeddingOptionsSettings],
+    );
 
     const [active3DPanel, setActive3DPanel] = useState(() => {
         try {
@@ -253,6 +302,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         return [];
     }, [structureLoading, conformerProgressMessage, conformerMappingMessage]);
 
+    // Live embedding details and counts from the polled embedding log, under the progress line.
+    const conformerLiveLine = useMemo(() => {
+        if (!structureLoading) return '';
+        return [formatLiveEmbedding(conformerLiveEmbedding), formatLiveCounts(conformerEmbedLogCounts)]
+            .filter(Boolean)
+            .join(' · ');
+    }, [structureLoading, conformerLiveEmbedding, conformerEmbedLogCounts]);
+
     const [enabled3DRepresentations, setEnabled3DRepresentations] = useState(() => {
         try {
             const raw = window?.localStorage?.getItem(MOLSTAR_REP_STORAGE_KEY);
@@ -315,28 +372,46 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         }
     });
 
-    // null => auto (follow anyScaffoldEnabled). boolean => user override.
-    const [templateOverlayEnabledRaw, setTemplateOverlayEnabledRaw] = useState(() => {
+    // Template view (Peptide / Both / Template, toolbar control). null => automatic (Both once a
+    // conformer exists). Migrates the old "Template overlay" switch (off -> Peptide).
+    const [templateViewMode, setTemplateViewMode] = useState(() => {
         try {
-            const raw = window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY);
-            if (raw == null) return null;
-            const v = String(raw).trim().toLowerCase();
-            if (v === 'true') return true;
-            if (v === 'false') return false;
-            return null;
+            return readStoredTemplateView(window?.localStorage);
         } catch {
             return null;
         }
     });
 
+    // Setup view: draw the template chains that are not chosen (faint). Off by default.
+    const [templateShowOtherChains, setTemplateShowOtherChains] = useState(() => {
+        try {
+            return window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(MOLSTAR_TEMPLATE_OTHER_CHAINS_STORAGE_KEY, String(!!templateShowOtherChains));
+        } catch {
+            // ignore
+        }
+    }, [templateShowOtherChains]);
+
     const [templateOverlayOpacityPct, setTemplateOverlayOpacityPct] = useState(() => {
         try {
-            const raw = window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OPACITY_STORAGE_KEY);
-            const n = Number(raw);
-            if (!Number.isFinite(n)) return 25;
-            return Math.min(60, Math.max(5, Math.round(n)));
+            return clampTemplateOpacityPct(window?.localStorage?.getItem(MOLSTAR_TEMPLATE_OPACITY_STORAGE_KEY));
         } catch {
-            return 25;
+            return clampTemplateOpacityPct(null);
+        }
+    });
+
+    const [peptideBothOpacityPct, setPeptideBothOpacityPct] = useState(() => {
+        try {
+            return clampPeptideOpacityPct(window?.localStorage?.getItem(PEPTIDE_OPACITY_STORAGE_KEY));
+        } catch {
+            return clampPeptideOpacityPct(null);
         }
     });
 
@@ -399,15 +474,15 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
     useEffect(() => {
         try {
-            if (templateOverlayEnabledRaw == null) {
-                window?.localStorage?.removeItem?.(MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY);
+            if (templateViewMode == null) {
+                window?.localStorage?.removeItem?.(TEMPLATE_VIEW_STORAGE_KEY);
             } else {
-                window?.localStorage?.setItem(MOLSTAR_TEMPLATE_OVERLAY_STORAGE_KEY, String(!!templateOverlayEnabledRaw));
+                window?.localStorage?.setItem(TEMPLATE_VIEW_STORAGE_KEY, templateViewMode);
             }
         } catch {
             // ignore
         }
-    }, [templateOverlayEnabledRaw]);
+    }, [templateViewMode]);
 
     useEffect(() => {
         try {
@@ -416,6 +491,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             // ignore
         }
     }, [templateOverlayOpacityPct]);
+
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(PEPTIDE_OPACITY_STORAGE_KEY, String(peptideBothOpacityPct));
+        } catch {
+            // ignore
+        }
+    }, [peptideBothOpacityPct]);
 
     useEffect(() => {
         try {
@@ -472,6 +555,35 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             // ignore
         }
     }, [phValue]);
+    const [isProtonated, setIsProtonated] = useState(() => {
+        try {
+            return parseBooleanSetting(window?.localStorage?.getItem(PROTONATION_STORAGE_KEY), DEFAULT_IS_PROTONATED);
+        } catch {
+            return DEFAULT_IS_PROTONATED;
+        }
+    });
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(PROTONATION_STORAGE_KEY, String(!!isProtonated));
+        } catch {
+            // ignore
+        }
+    }, [isProtonated]);
+    const [hydrogens3D, setHydrogens3D] = useState(() => {
+        try {
+            return parseBooleanSetting(window?.localStorage?.getItem(HYDROGENS_STORAGE_KEY), DEFAULT_HYDROGENS);
+        } catch {
+            return DEFAULT_HYDROGENS;
+        }
+    });
+    useEffect(() => {
+        try {
+            window?.localStorage?.setItem(HYDROGENS_STORAGE_KEY, String(!!hydrogens3D));
+        } catch {
+            // ignore
+        }
+    }, [hydrogens3D]);
+    const currentHydrogenSignature = hydrogenSignature({ isProtonated, hydrogens: hydrogens3D, phValue });
     const [constraintsBySeq, setConstraintsBySeq] = useState(() => initialConstraints);
 
     const EMPTY_ARRAY = Object.freeze([]);
@@ -703,7 +815,6 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             .join('')
     ), [ALLOWED_SS]);
 
-    const secstructString = useMemo(() => flattenSecstruct(constraintsBySeq), [constraintsBySeq, flattenSecstruct]);
 
     // Scaffold /template handling
     const {
@@ -750,6 +861,17 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         if (scaffoldTemplateId) {
             hadTemplateRef.current = true;
         }
+    }, [scaffoldTemplateId]);
+
+    // A template the user just loaded (upload, PDB id, library) is shown: a Peptide view becomes
+    // Both. Only this explicit request switches the mode; job runs never do, nor the template
+    // restored on page load.
+    const prevTemplateIdForViewRef = useRef(scaffoldTemplateId);
+    useEffect(() => {
+        const prev = prevTemplateIdForViewRef.current;
+        prevTemplateIdForViewRef.current = scaffoldTemplateId;
+        if (!scaffoldTemplateId || scaffoldTemplateId === prev) return;
+        setTemplateViewMode((mode) => (mode === 'peptide' ? 'both' : mode));
     }, [scaffoldTemplateId]);
 
     const [scaffoldErrorOpen, setScaffoldErrorOpen] = useState(false);
@@ -855,11 +977,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                 }
             }
 
-            // Restore pH from the job's query params (ph_value is stored in requestParams)
-            const resumedPh = e?.detail?.requestParams?.ph_value;
-            if (resumedPh != null && Number.isFinite(Number(resumedPh))) {
-                setPhValue(Number(resumedPh));
-            }
+            // Restore pH, protonation and hydrogens from the job's query params
+            const resumed = hydrogenSettingsFromRequestParams(e?.detail?.requestParams);
+            if (resumed.phValue != null) setPhValue(normalizePhValue(resumed.phValue));
+            if (resumed.isProtonated != null) setIsProtonated(resumed.isProtonated);
+            if (resumed.hydrogens != null) setHydrogens3D(resumed.hydrogens);
+            const resumedSignature = hydrogenSignature({
+                isProtonated: resumed.isProtonated ?? isProtonated,
+                hydrogens: resumed.hydrogens ?? hydrogens3D,
+                phValue: resumed.phValue != null ? normalizePhValue(resumed.phValue) : phValue,
+            });
 
             // Always set BILN first
             setBilnValue(biln);
@@ -868,20 +995,25 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             // This fixes the "double-click" issue by ensuring the PDB is set after BILN state updates
             queueMicrotask(() => {
                 if (pdb) {
-                    setStructureOutput({ pdb, PDB: pdb, jobId: jobId || null });
+                    // Keep the reports the job hook may already have stored for this job.
+                    setStructureOutput((prev) => ({
+                        ...(jobId && prev?.jobId === jobId && prev?.conformerReports
+                            ? { conformerReports: prev.conformerReports }
+                            : {}),
+                        pdb,
+                        PDB: pdb,
+                        jobId: jobId || null,
+                    }));
 
                     // Snapshot the resumed inputs so the stale-3D indicator starts clean
                     // but transitions to "Update 3D" when the user edits.
-                    const resumedSs = hasSsConstraints
-                        ? (ssConstraints || []).flat().map(c => {
-                            const ch = (c || '-').toString().toUpperCase();
-                            return (ch === 'H' || ch === 'E' || ch === '-') ? ch : '-';
-                        }).join('')
-                        : '';
+                    const resumedSs = flattenSecstruct(
+                        shapeConstraintsToBiln(hasSsConstraints ? ssConstraints : [], biln, ALLOWED_SS),
+                    );
                     setLastGeneratedInputs({
                         biln,
                         ss: resumedSs,
-                        ph: resumedPh != null && Number.isFinite(Number(resumedPh)) ? Number(resumedPh) : phValue,
+                        hydrogens: resumedSignature,
                     });
                 } else {
                     setStructureOutput({ pdb: '' });
@@ -912,13 +1044,39 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         setConstraintMode,
         setActive3DPanel,
         setStructureOutput,
+        phValue,
+        isProtonated,
+        hydrogens3D,
+        flattenSecstruct,
+        ALLOWED_SS,
     ]);
 
     const isTemplateMode = constraintMode === 'template';
     const effectiveAnyScaffoldEnabled = isTemplateMode && anyScaffoldEnabled;
+    // What the 3D viewer draws (template mode, template loaded, Peptide / Both / Template).
+    const templateView = resolveTemplateView({
+        mode: templateViewMode,
+        hasTemplate: !!scaffoldTemplate,
+        isTemplateMode,
+        hasConformer: !!structurePDB,
+    });
+    const templateOverlayShown = templateView.showTemplate;
+    // The template stays loaded in template mode; the view mode only hides it (no camera move).
+    const templateActive = isTemplateMode && !!scaffoldTemplate;
+    // Fit display (step 5): Both view with a conformer on the template.
+    const templateFitShown = templateView.mode === 'both' && templateView.available.length > 1;
+
+    // The view mode is never changed on the user's behalf: a re-run keeps the active mode. With no
+    // mode ever chosen, resolveTemplateView shows Both once the first conformer exists.
     const [templateOverlapOpen, setTemplateOverlapOpen] = useState(false);
 
-    // Pre-flight template mapping check (same report the conformer job applies).
+    // Pre-flight template mapping check (same report the conformer job applies). The 3D options go
+    // with it so the rebuild plan describes the mode the job will run; wait for the options schema
+    // (a failed schema load sends none).
+    const mappingReportOptions = useMemo(
+        () => buildMappingReportOptions(embeddingOptionsSchema, embeddingOptionsSettings),
+        [embeddingOptionsSchema, embeddingOptionsSettings],
+    );
     const {
         report: templateReport,
         loading: templateReportLoading,
@@ -926,13 +1084,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     } = useTemplateMappingReport({
         biln: normalizeBilnForGen(committedBiln),
         payload: scaffoldMappingPayload,
-        enabled: effectiveAnyScaffoldEnabled,
+        enabled: effectiveAnyScaffoldEnabled && !(embeddingOptionsSchemaLoading && !embeddingOptionsSchema),
+        embeddingOptions: mappingReportOptions,
     });
     const scaffoldMappingsWithReport = useMemo(
         () => (scaffoldMappings || []).map((m, idx) => (m?.enabled
             ? {
                 ...m,
                 report: chainReport(templateReport, idx),
+                rebuildPlan: templateReport?.rebuild_plan ?? null,
+                preflight: templateReport?.preflight ?? null,
                 reportLoading: templateReportLoading,
                 reportError: templateReportError,
             }
@@ -1057,9 +1218,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         }
     }, [bilnValue, helm, sdf, smiles, inchi, inchikey, structurePDB, structureOutput, onOutputChange]);
 
+    // SS constraints shaped to the committed BILN, so a generation started before the 2D
+    // depiction returns (and the reshape effect runs) already uses the final shape; otherwise
+    // the reshape changes the signature and auto sync starts a second, identical job.
+    const ssConstraintsForGen = useMemo(
+        () => shapeConstraintsToBiln(constraintsBySeq, committedBiln, ALLOWED_SS),
+        [constraintsBySeq, committedBiln, ALLOWED_SS],
+    );
     const ssSignatureForGen = useMemo(() => {
-        return constraintMode === 'ss' ? secstructString : '';
-    }, [constraintMode, secstructString]);
+        return constraintMode === 'ss' ? flattenSecstruct(ssConstraintsForGen) : '';
+    }, [constraintMode, ssConstraintsForGen, flattenSecstruct]);
 
     const canGenerate3D = useMemo(() => {
         if (!committedBiln) return false;
@@ -1076,11 +1244,11 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         ss: null,
         useTemplate: null,
         mappingSig: null,
-        ph: null,
+        hydrogens: null,
     });
 
     // Reactive mirror of lastGenRef — drives the "3D is stale" UI indicator
-    const [lastGeneratedInputs, setLastGeneratedInputs] = useState({ biln: null, ss: null, ph: null });
+    const [lastGeneratedInputs, setLastGeneratedInputs] = useState({ biln: null, ss: null, hydrogens: null });
 
     const triggerGenerate = useCallback(
         (biln, ss) => {
@@ -1090,17 +1258,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                     ? JSON.stringify(scaffoldMappingPayload)
                     : null;
 
-            const requestParams = {
-                no_hydrogens: false,
-                is_protonated: true,
-                ph_value: phValue,
-            };
+            const requestParams = buildHydrogenRequestParams({ isProtonated, hydrogens: hydrogens3D, phValue });
+            const hydrogens = hydrogenSignature({ isProtonated, hydrogens: hydrogens3D, phValue });
 
             // Normalize BILN: if it's effectively empty, do not generate
             const normalizedBiln = normalizeBilnForGen(biln);
 
             if (!normalizedBiln) {
-                lastGenRef.current = { biln, ss, useTemplate, mappingSig, ph: phValue };
+                lastGenRef.current = { biln, ss, useTemplate, mappingSig, hydrogens };
                 return;
             }
 
@@ -1111,7 +1276,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                 prev.ss === ss &&
                 prev.useTemplate === useTemplate &&
                 prev.mappingSig === mappingSig &&
-                prev.ph === phValue
+                prev.hydrogens === hydrogens
             ) {
                 return;
             }
@@ -1132,26 +1297,30 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             }
             bypassTemplateBlockingRef.current = false;
 
-            lastGenRef.current = { biln, ss, useTemplate, mappingSig, ph: phValue };
-            setLastGeneratedInputs({ biln, ss, ph: phValue });
+            lastGenRef.current = { biln, ss, useTemplate, mappingSig, hydrogens };
+            setLastGeneratedInputs({ biln, ss, hydrogens });
 
             if (useTemplate) {
                 generate3D(biln, null, {
-                    endpoint: '/api/core/molecules/generate_3d_from_template',
+                    endpoint: TEMPLATE_ENDPOINT,
                     extraBody: {
                         biln,
                         template_id: scaffoldMappingPayload.template_id,
                         scaffold_mappings: scaffoldMappingPayload.mappings,
                     },
                     requestParams,
+                    embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, TEMPLATE_ENDPOINT),
                 });
             } else {
-                const constraintsForGen = constraintMode === 'ss' ? constraintsBySeq : null;
-                generate3D(biln, constraintsForGen, { requestParams });
+                const constraintsForGen = constraintMode === 'ss' ? ssConstraintsForGen : null;
+                generate3D(biln, constraintsForGen, {
+                    requestParams,
+                    embeddingOptions: buildEmbeddingOptionsPayload(embeddingOptionsSchema, embeddingOptionsSettings, CONFORMER_ENDPOINT),
+                });
             }
         },
         // FIX deps: structureOutput wasn’t used; constraintsBySeq + structurePDB are the relevant ones
-        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, constraintsBySeq, phValue, normalizeBilnForGen, constraintMode],
+        [generate3D, effectiveAnyScaffoldEnabled, scaffoldMappingPayload, hasTemplateOverlap, templateReport, ssConstraintsForGen, phValue, isProtonated, hydrogens3D, normalizeBilnForGen, constraintMode, embeddingOptionsSchema, embeddingOptionsSettings],
     );
 
     const handleAutoSyncChange = useCallback(
@@ -1168,7 +1337,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
         // Manual runs should allow a re-run even if inputs didn't change.
         // Auto-sync keeps the lastGenRef guard to avoid unnecessary recomputation.
-        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, ph: null };
+        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, hydrogens: null };
 
         // User explicitly asked to compute: do not keep "resume suppression" active.
         suppressAutoConformerForBilnRef.current = null;
@@ -1334,7 +1503,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             sequence: newBiln,
             mode: 'local',
             'show-atom-indices': isShowingAtomIndices,
-            'is_protonated': true,
+            'is_protonated': !!isProtonated,
             'ph_value': phValue,
             'width': size,
             'height': size,
@@ -1353,7 +1522,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             if (committedBiln !== '') setCommittedBiln('');
 
             // Key fix: allow re-generating if user pastes the same sequence again
-            lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, ph: null };
+            lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, hydrogens: null };
 
             return;
         }
@@ -1380,7 +1549,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
             return;
         }
         loadData(committedBiln);
-    }, [committedBiln, isActive, isShowingAtomIndices, phValue, generate3D]);
+    }, [committedBiln, isActive, isShowingAtomIndices, phValue, isProtonated, generate3D]);
 
     useEffect(() => {
         if (!isActive) return;
@@ -1424,11 +1593,11 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
     // Suppress during resume — the restored conformer matches the restored inputs.
     const is3DStale = !autoSync3D
         && !suppressAutoConformerAfterResumeRef.current
-        && !!committedBiln
-        && lastGeneratedInputs.biln != null
-        && (lastGeneratedInputs.biln !== committedBiln
-            || lastGeneratedInputs.ss !== ssSignatureForGen
-            || lastGeneratedInputs.ph !== phValue);
+        && isGenerationStale(lastGeneratedInputs, {
+            biln: committedBiln,
+            ss: ssSignatureForGen,
+            hydrogens: currentHydrogenSignature,
+        });
 
     const generateBtnTooltip = effectiveAnyScaffoldEnabled
         ? 'Scaffold mapping is enabled: use "Generate 3D" to update the conformer.'
@@ -1439,7 +1608,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                 : structureLoading
                     ? 'Generation already in progress.'
                     : is3DStale
-                        ? 'Sequence or constraints changed since last generation \u2014 click to update.'
+                        ? 'Sequence, constraints, protonation or hydrogens changed since last generation \u2014 click to update.'
                         : 'Generate a single 3D conformer as a starting point for downstream computational workflows (docking, MD, minimization).';
 
     // Keep UI seq count in sync with committed BILN
@@ -1463,6 +1632,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
         // Reset global parameters
         setPhValue(DEFAULT_PH_VALUE);
+        setIsProtonated(DEFAULT_IS_PROTONATED);
+        setHydrogens3D(DEFAULT_HYDROGENS);
 
         // Clear editor + derived committed state
         setBilnValue('');
@@ -1475,7 +1646,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         setStructureOutput({ pdb: '', mmcif: '', xyz: '', sdf3d: '', mol2_tripos: '', pdbqt: '' });
 
         // Reset “last generated” guard so next paste triggers generation normally
-        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, ph: null };
+        lastGenRef.current = { biln: null, ss: null, useTemplate: null, mappingSig: null, hydrogens: null };
 
         // Clear scaffold (also makes autoSync3D = true again because effectiveAnyScaffoldEnabled becomes false)
         handleClearScaffold();
@@ -1740,6 +1911,14 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [displayChainCount, constraintMode]);
 
+    const viewerPlaceholder = getViewerPlaceholder({
+        loading: structureLoading,
+        hasStructure: !!structurePDB,
+        hasError: !!generate3DError,
+        jobCanceled: conformerJobState === 'canceled',
+        hadStructure: hasEverHadStructureRef.current,
+        templateShown: templateOverlayShown,
+    });
 
     return (
         <Box
@@ -1862,6 +2041,8 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                         resizeBarRef={resizeBarRef}
                         ph={phValue}
                         onChangePh={(next) => setPhValue(next)}
+                        isProtonated={isProtonated}
+                        onChangeProtonated={(next) => setIsProtonated(!!next)}
                         // Global scaffold props
                         scaffoldTemplate={scaffoldTemplate}
                         onUploadScaffoldFile={uploadScaffoldFile}
@@ -1931,6 +2112,27 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                     title="Template threading notes"
                     intro="Reported by the conformer job for the current 3D structure."
                     items={conformerTemplateWarnings}
+                />
+
+                <EmbeddingLogDialog
+                    open={embeddingLogOpen}
+                    onClose={() => setEmbeddingLogOpen(false)}
+                    jobId={conformerJobId || undefined}
+                    log={isConformerQueuedOrRunning ? conformerEmbedLog : null}
+                    live={isConformerQueuedOrRunning}
+                    sessionId={sessionId || undefined}
+                    baseUrlOverride={API_BASE_URL}
+                />
+
+                <EmbeddingOptionsDialog
+                    open={embeddingOptionsOpen}
+                    onClose={() => setEmbeddingOptionsOpen(false)}
+                    onSave={setEmbeddingOptionsSettings}
+                    schema={embeddingOptionsSchema}
+                    schemaLoading={embeddingOptionsSchemaLoading}
+                    schemaError={embeddingOptionsSchemaError}
+                    settings={embeddingOptionsSettings}
+                    templateEnabled={effectiveAnyScaffoldEnabled}
                 />
 
                 {/* Overlapping scaffold mappings warning */}
@@ -2660,6 +2862,58 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         />
                                     </Tooltip>
 
+                                    <Tooltip
+                                        title={hydrogens3D
+                                            ? 'Hydrogens are kept in the 3D output (PDB, SDF, MOL2…). Turn off for heavy atoms only.'
+                                            : 'Hydrogens are removed from the 3D output. Turn on to keep them.'}
+                                        arrow
+                                        placement="top"
+                                    >
+                                        <FormControlLabel
+                                            control={
+                                                <span>
+                                                    <Switch
+                                                        size="small"
+                                                        checked={hydrogens3D}
+                                                        onChange={(_, checked) => setHydrogens3D(!!checked)}
+                                                        inputProps={{ 'aria-label': 'keep hydrogens in the 3D output' }}
+                                                    />
+                                                </span>
+                                            }
+                                            label="Hydrogens"
+                                            sx={{
+                                                m: 0,
+                                                color: hydrogens3D ? 'primary.main' : 'text.secondary',
+                                                '& .MuiFormControlLabel-label': {
+                                                    fontSize: 13,
+                                                    fontWeight: hydrogens3D ? 500 : 400,
+                                                },
+                                            }}
+                                        />
+                                    </Tooltip>
+
+                                    <Tooltip
+                                        title={embeddingOptionsCustom ? '3D generation options (customised)' : '3D generation options'}
+                                        arrow
+                                        placement="top"
+                                    >
+                                        <IconButton
+                                            size="small"
+                                            aria-label="3D generation options"
+                                            onClick={() => setEmbeddingOptionsOpen(true)}
+                                            sx={{ p: 0.5 }}
+                                        >
+                                            <Badge
+                                                variant="dot"
+                                                color="primary"
+                                                invisible={!embeddingOptionsCustom}
+                                                data-testid="embedding-options-custom-badge"
+                                            >
+                                                <SettingsOutlinedIcon sx={{ fontSize: 18 }} />
+                                            </Badge>
+                                        </IconButton>
+                                    </Tooltip>
+
                                     {/* Template threading notes of the displayed conformer */}
                                     {conformerTemplateWarnings?.length ? (
                                         <Tooltip title="Template threading notes for this conformer" arrow placement="top">
@@ -2673,6 +2927,30 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                                 Template: {conformerTemplateWarnings.length} note{conformerTemplateWarnings.length === 1 ? '' : 's'}
                                             </Button>
                                         </Tooltip>
+                                    ) : null}
+
+                                    {/* Secondary-structure report of the displayed conformer (dropped segments, failed checks) */}
+                                    <SSQualityButton quality={conformerSSQuality} onClick={() => setEmbeddingLogOpen(true)} />
+
+                                    {/* Template view: Peptide / Both / Template + template opacity */}
+                                    <TemplateViewControl
+                                        mode={templateView.mode}
+                                        available={templateView.available}
+                                        onModeChange={setTemplateViewMode}
+                                        opacityPct={templateOverlayOpacityPct}
+                                        onOpacityChange={setTemplateOverlayOpacityPct}
+                                        peptideOpacityPct={peptideBothOpacityPct}
+                                        onPeptideOpacityChange={setPeptideBothOpacityPct}
+                                        cameraLocked={lockCamera}
+                                        onCameraLockedChange={setLockCamera}
+                                    />
+                                    {templateFitShown ? (
+                                        <TemplateFitSummary
+                                            fit={conformerTemplateFit}
+                                            onFocusResidue={(pdb) => viewer3DRef.current?.focusResidue?.({
+                                                target: 'main', chainId: pdb?.chain, seqId: pdb?.resnum, icode: pdb?.icode, auth: true,
+                                            })}
+                                        />
                                     ) : null}
                                 </Box>
 
@@ -2881,7 +3159,7 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         </Box>
                                     )}
 
-                                    {structureLoading && conformerProgressLines.length > 0 && (
+                                    {structureLoading && (conformerProgressLines.length > 0 || !!conformerLiveLine) && (
                                         <Box
                                             sx={{
                                                 position: 'absolute',
@@ -2917,11 +3195,65 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                             >
                                                 {conformerProgressLines.join('\n')}
                                             </Typography>
+                                            {(conformerLiveLine || conformerJobId) && (
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: conformerProgressLines.length ? 0.25 : 0 }}>
+                                                    <Typography
+                                                        variant="caption"
+                                                        data-testid="conformer-live-embedding"
+                                                        sx={{
+                                                            flex: 1,
+                                                            minWidth: 0,
+                                                            color: molstarBackground === 'dark'
+                                                                ? alpha(theme.palette.common.white, 0.8)
+                                                                : theme.palette.text.secondary,
+                                                            fontSize: 12,
+                                                            lineHeight: 1.3,
+                                                        }}
+                                                    >
+                                                        {conformerLiveLine}
+                                                    </Typography>
+                                                    {conformerJobId && (
+                                                        <Button
+                                                            size="small"
+                                                            variant="text"
+                                                            startIcon={<ReceiptLongIcon sx={{ fontSize: 16 }} />}
+                                                            onClick={() => setEmbeddingLogOpen(true)}
+                                                            sx={{ pointerEvents: 'auto', textTransform: 'none', fontSize: 12, py: 0, minHeight: 24 }}
+                                                        >
+                                                            Log
+                                                        </Button>
+                                                    )}
+                                                </Box>
+                                            )}
                                         </Box>
                                     )}
-                                    {!structureLoading && !structurePDB && !generate3DError && (
-                                        conformerJobState !== 'canceled' || !hasEverHadStructureRef.current
-                                    ) && (
+                                    {viewerPlaceholder === 'caption' && (
+                                        <Box
+                                            sx={{
+                                                position: 'absolute',
+                                                top: 8,
+                                                left: 0,
+                                                width: '100%',
+                                                zIndex: 1,
+                                                pointerEvents: 'none',
+                                                textAlign: 'center',
+                                                px: 2,
+                                            }}
+                                        >
+                                            <Typography
+                                                variant="body2"
+                                                sx={{
+                                                    color: molstarBackground === 'dark'
+                                                        ? 'rgba(255,255,255,0.5)'
+                                                        : theme.palette.text.secondary,
+                                                    fontSize: '0.82rem',
+                                                }}
+                                            >
+                                                Template shown. Click <strong>Generate 3D</strong> to build the conformer on it.
+                                            </Typography>
+                                        </Box>
+                                    )}
+                                    {viewerPlaceholder === 'blocking' && (
                                         <Box
                                             sx={{
                                                 position: 'absolute',
@@ -2973,17 +3305,16 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                         depictionData={depictionData}
                                         rowMonomerLists={rowMonomerLists}
                                         templateKey={scaffoldTemplate?.id ?? null}
-                                        templatePdbRawData={(() => {
-                                            const effective = isTemplateMode && (templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw);
-                                            if (!effective) return null;
-                                            return scaffoldTemplate?.text || null;
-                                        })()}
-                                        templateVisible={(() => {
-                                            const effective = isTemplateMode && (templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw);
-                                            return effective && !!scaffoldTemplate;
-                                        })()}
+                                        templatePdbRawData={templateActive ? (scaffoldTemplate?.text || null) : null}
+                                        templateVisible={templateActive}
+                                        templateHidden={!templateView.showTemplate}
+                                        templateFit={conformerTemplateFit}
+                                        fitActive={templateFitShown}
+                                        peptideOpacity={templateView.mode === 'both' ? clampPeptideOpacityPct(peptideBothOpacityPct) / 100 : 1}
                                         templateOpacity={Math.min(1, Math.max(0, (Number(templateOverlayOpacityPct) || 0) / 100))}
                                         templateMappings={isTemplateMode ? scaffoldMappings : []}
+                                        showOtherChains={templateShowOtherChains}
+                                        mainVisible={templateView.showPeptide}
                                         handleMonomerHover={handleMonomerHover}
                                         defaultRepresentation={DEFAULT_3D_REPRESENTATION}
                                         defaultColorScheme={molstarColorBy}
@@ -3294,62 +3625,23 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
                                                     ) : null}
 
                                                     <Box>
-                                                        {/* Keep overlay controls on top */}
                                                         <Box
                                                             sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 28 }}
                                                         >
-                                                            <Typography variant="body2" sx={{ fontSize: 12 }}>
-                                                                Template overlay
-                                                            </Typography>
+                                                            <Tooltip title="Also draw the template chains that are not chosen (faint)." placement="left">
+                                                                <Typography variant="body2" sx={{ fontSize: 12 }}>
+                                                                    Show other chains
+                                                                </Typography>
+                                                            </Tooltip>
                                                             <Switch
                                                                 size="small"
-                                                                checked={(templateOverlayEnabledRaw == null ? !!scaffoldTemplate : !!templateOverlayEnabledRaw)}
-                                                                onChange={(e) => {
-                                                                    setTemplateOverlayEnabledRaw(!!e.target.checked);
-                                                                }}
-                                                                disabled={!scaffoldTemplate}
-                                                                inputProps={{ 'aria-label': 'toggle template overlay' }}
+                                                                checked={!!templateShowOtherChains}
+                                                                onChange={(e) => setTemplateShowOtherChains(!!e.target.checked)}
+                                                                disabled={!scaffoldTemplate || !templateOverlayShown}
+                                                                inputProps={{ 'aria-label': 'show other template chains' }}
                                                             />
                                                         </Box>
 
-                                                        <Box sx={{ px: 0.5, pr: 1.5, mt: 0.25, mb: 1 }}>
-                                                            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                                                                <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>
-                                                                    Opacity
-                                                                </Typography>
-                                                                <Typography variant="body2" sx={{ fontSize: 11, color: 'text.secondary' }}>
-                                                                    {templateOverlayOpacityPct}%
-                                                                </Typography>
-                                                            </Box>
-                                                            <Slider
-                                                                size="small"
-                                                                value={templateOverlayOpacityPct}
-                                                                min={5}
-                                                                max={60}
-                                                                step={5}
-                                                                sx={{ width: 'calc(100% - 12px)', mx: 0.75 }}
-                                                                onChange={(_, v) => {
-                                                                    const next = Array.isArray(v) ? v[0] : v;
-                                                                    const pct = Math.min(60, Math.max(5, Number(next) || 25));
-                                                                    setTemplateOverlayOpacityPct(pct);
-                                                                }}
-                                                                disabled={!scaffoldTemplate}
-                                                                aria-label="template opacity"
-                                                            />
-                                                        </Box>
-
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 28 }}>
-                                                            <Typography variant="body2" sx={{ fontSize: 12 }}>
-                                                                Lock camera
-                                                            </Typography>
-                                                            <Switch
-                                                                size="small"
-                                                                checked={lockCamera}
-                                                                onChange={(e) => setLockCamera(e.target.checked)}
-                                                                disabled={!scaffoldTemplate}
-                                                                inputProps={{ 'aria-label': 'toggle camera lock' }}
-                                                            />
-                                                        </Box>
 
                                                         <Divider sx={{ my: 0.75 }} />
 
@@ -3504,6 +3796,17 @@ const PeptideEditorMainInner = ({ isActive, onOutputChange, uiState, setUiState,
 
                                             {active3DPanel === 'log' && (
                                                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                                                    {conformerJobId && (
+                                                        <Button
+                                                            size="small"
+                                                            variant="outlined"
+                                                            startIcon={<ReceiptLongIcon fontSize="small" />}
+                                                            onClick={() => setEmbeddingLogOpen(true)}
+                                                            sx={{ textTransform: 'none', fontSize: 12, alignSelf: 'flex-start' }}
+                                                        >
+                                                            Embedding log
+                                                        </Button>
+                                                    )}
                                                     {Array.isArray(conformerProgressLog) && conformerProgressLog.length > 0 ? (
                                                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                                                             {conformerProgressLog.map((row, idx) => {
