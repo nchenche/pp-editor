@@ -1,12 +1,17 @@
 /**
- * User-facing release notes shown on the What's new page, newest first.
- * Add an entry at each release (see pypept-api docs/dev/releasing.md); write for users, no commit ids.
- * `date` is ISO (YYYY-MM-DD), or null while the release is not out yet.
+ * User-facing release notes of the PEP-EDIT website (pp-editor), shown on the What's new page.
+ *
+ * This is the full history, newest first: at each pp-editor release, add a new entry at the top
+ * and keep the older ones (pypept-api docs/dev/releasing.md). Write for users, no commit ids.
+ * - `version`: the pp-editor version (`frontend/package.json`).
+ * - `date`: ISO `YYYY-MM-DD`, or null while the release is not out yet.
+ * - `api`: the pypept-api version deployed with this release (versioned separately), or null.
  */
 const CHANGELOG = [
     {
         version: '2.0.0',
         date: null,
+        api: '2.0.0',
         highlights: [
             {
                 title: 'More reliable 3D generation',

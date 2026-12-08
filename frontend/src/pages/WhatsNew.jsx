@@ -30,6 +30,7 @@ function Release({ release, isCurrent }) {
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                     {formatDate(release.date)}
+                    {release.api && ` · with API ${release.api}`}
                 </Typography>
                 {isCurrent && <Chip label="Current" size="small" color="primary" variant="outlined" />}
             </Box>

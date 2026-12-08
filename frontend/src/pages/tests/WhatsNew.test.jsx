@@ -21,10 +21,21 @@ describe('WhatsNew', () => {
 
         for (const release of CHANGELOG) {
             expect(screen.getByRole('heading', { name: `v${release.version}` })).toBeInTheDocument();
+            if (release.api) {
+                expect(screen.getByText(new RegExp(`with API ${release.api.replace(/\./g, '\\.')}$`))).toBeInTheDocument();
+            }
             for (const h of release.highlights) {
                 expect(screen.getByRole('heading', { name: h.title })).toBeInTheDocument();
             }
         }
+    });
+
+    it('marks the release matching package.json as current', () => {
+        fetchComponentVersions.mockRejectedValue(new Error('offline'));
+        render(<WhatsNew />);
+
+        const current = screen.getByText('Current').closest('section');
+        expect(current).toHaveAttribute('id', `v${__APP_VERSION__}`);
     });
 
     it('shows the server component versions when the API answers', async () => {
